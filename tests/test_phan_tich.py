@@ -66,3 +66,40 @@ def test_ghep_khong_nhan_ban_dong_khi_bang_gni_bi_trung() -> None:
     bang_ghep = bo_phan_tich.ghep_hai_nguon(bang_gia, bang_gni_bi_trung, bang_quoc_gia)
 
     assert len(bang_ghep) == len(bang_gia)
+
+
+def test_tinh_chi_so_cat_ngang_va_xuat_b2(tmp_path: Path) -> None:
+    """Kiểm tra tỷ số chênh lệch Low / Upper middle (62.5 / 10 = 6.25) và xuất b2."""
+    bang_gia, bang_gni, bang_quoc_gia = tao_bo_du_lieu_mau()
+    bo_phan_tich = BoPhanTichChiTra(cau_hinh={})
+    bang_ghep = bo_phan_tich.ghep_hai_nguon(bang_gia, bang_gni, bang_quoc_gia)
+
+    chi_so = bo_phan_tich.tinh_chi_so_cat_ngang(bang_ghep)
+    assert chi_so["ty_so_chenh_lech_thap_tren_tb_cao"] == pytest.approx(6.25)
+    assert chi_so["tuong_quan_gni_va_ngay_thu_nhap"] == pytest.approx(-1.0)
+
+    tep_b2 = bo_phan_tich.xuat_bang_nhom_thu_nhap(bang_ghep, thu_muc_ket_qua=tmp_path)
+    assert tep_b2.exists()
+    assert tep_b2.stat().st_size > 0
+
+
+def test_tong_hop_cot_khong_ton_tai_phat_thieu_cot_error() -> None:
+    """Ca biên: truyền tên cột gom nhóm không tồn tại phải phát ThieuCotError."""
+    bang_gia, bang_gni, bang_quoc_gia = tao_bo_du_lieu_mau()
+    bo_phan_tich = BoPhanTichChiTra(cau_hinh={})
+    bang_ghep = bo_phan_tich.ghep_hai_nguon(bang_gia, bang_gni, bang_quoc_gia)
+
+    with pytest.raises(ThieuCotError):
+        bo_phan_tich.tong_hop(bang_ghep, theo=["cot_khong_ton_tai"])
+
+    with pytest.raises(KeyError):
+        _ = bo_phan_tich["MA_KHONG_TON_TAI"]
+
+
+def test_bang_rong_phat_loi_du_lieu_error() -> None:
+    """Ca biên: truyền bảng rỗng phải phát LoiDuLieuError."""
+    bo_phan_tich = BoPhanTichChiTra(cau_hinh={})
+    bang_rong = pd.DataFrame()
+
+    with pytest.raises(LoiDuLieuError):
+        bo_phan_tich.tinh_chi_so_cat_ngang(bang_rong)
