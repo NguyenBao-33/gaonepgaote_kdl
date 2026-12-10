@@ -141,3 +141,144 @@ class BoVeBieuDo:
         hinh.savefig(duong_dan_luu, dpi=self.do_phan_giai, bbox_inches="tight")
         plt.close(hinh)
         return duong_dan_luu
+
+    def ve_h3_bien_dong_quoc_gia(
+        self,
+        du_lieu: pd.DataFrame | BoPhanTichChiTra,
+        duong_dan_luu: Path,
+    ) -> Path:
+        """H3: Biểu đồ Dumbbell so sánh đầu kỳ (2018–2019) và cuối kỳ (2023–2025)."""
+        bang_ghep = self._tach_bang_du_lieu(du_lieu, "h3_bien_dong_quoc_gia")
+        bang_hop_le = bang_ghep.dropna(
+            subset=["countryiso3", "year", "ngay_thu_nhap_100kg"]
+        )
+
+        dau_ky = (
+            bang_hop_le[bang_hop_le["year"].isin([2018, 2019])]
+            .groupby("countryiso3")["ngay_thu_nhap_100kg"]
+            .median()
+        )
+        cuoi_ky = (
+            bang_hop_le[bang_hop_le["year"].isin([2023, 2024, 2025])]
+            .groupby("countryiso3")["ngay_thu_nhap_100kg"]
+            .median()
+        )
+
+        bang_so_sanh = pd.DataFrame({"dau_ky": dau_ky, "cuoi_ky": cuoi_ky}).dropna()
+        if len(bang_so_sanh) == 0:
+            raise LoiDuLieuError(
+                "Không có quốc gia nào đủ số liệu cả hai giai đoạn để vẽ H3."
+            )
+
+        bang_so_sanh["muc_tang"] = bang_so_sanh["cuoi_ky"] - bang_so_sanh["dau_ky"]
+        top_10 = bang_so_sanh.sort_values("muc_tang", ascending=False).head(10)
+        top_10 = top_10.sort_values("muc_tang", ascending=True)
+
+        hinh, truc = plt.subplots(figsize=(9.5, 5.5))
+        vi_tri_y = np.arange(len(top_10))
+
+        truc.hlines(
+            y=vi_tri_y,
+            xmin=top_10["dau_ky"],
+            xmax=top_10["cuoi_ky"],
+            color="#8d99ae",
+            linewidth=2.2,
+        )
+        truc.scatter(
+            top_10["dau_ky"], vi_tri_y, color="#457b9d", s=70, label="Đầu kỳ (2018–2019)"
+        )
+        truc.scatter(
+            top_10["cuoi_ky"],
+            vi_tri_y,
+            color="#e63946",
+            s=70,
+            label="Hậu cú sốc (2023–2025)",
+        )
+
+        truc.set_yticks(vi_tri_y)
+        truc.set_yticklabels(list(top_10.index))
+        truc.set_xlim(left=0)
+        truc.set_title("Top 10 quốc gia tăng gánh nặng chi trả lương thực mạnh nhất")
+        truc.set_xlabel("Số ngày thu nhập trung vị cho 100 kg lương thực (Ngày)")
+        truc.set_ylabel("Mã quốc gia (ISO-3)")
+        truc.grid(axis="x", linestyle="--", alpha=0.4)
+        truc.legend(loc="lower right")
+
+        duong_dan_luu.parent.mkdir(parents=True, exist_ok=True)
+        hinh.savefig(duong_dan_luu, dpi=self.do_phan_giai, bbox_inches="tight")
+        plt.close(hinh)
+        return duong_dan_luu
+
+    def ve_h4_tuong_quan_gni(
+        self,
+        du_lieu: pd.DataFrame | BoPhanTichChiTra,
+        duong_dan_luu: Path,
+    ) -> Path:
+        """H4: Biểu đồ phân tán giữa GNI bình quân đầu người và số ngày thu nhập."""
+        bang_ghep = self._tach_bang_du_lieu(du_lieu, "h4_tuong_quan_gni")
+        bang_hop_le = bang_ghep.dropna(
+            subset=["gni_usd_nam", "ngay_thu_nhap_100kg", "khu_vuc"]
+        )
+
+        bang_qg = (
+            bang_hop_le.groupby(["countryiso3", "khu_vuc"])
+            .agg(
+                gni_trung_vi=("gni_usd_nam", "median"),
+                ngay_trung_vi=("ngay_thu_nhap_100kg", "median"),
+            )
+            .reset_index()
+        )
+
+        hinh, truc = plt.subplots(figsize=(9.5, 5.5))
+        danh_sach_kv = sorted(bang_qg["khu_vuc"].unique())
+        for ten_kv in danh_sach_kv:
+            nhom_kv = bang_qg[bang_qg["khu_vuc"] == ten_kv]
+            truc.scatter(
+                nhom_kv["gni_trung_vi"],
+                nhom_kv["ngay_trung_vi"],
+                s=55,
+                alpha=0.8,
+                label=ten_kv,
+            )
+
+        truc.set_xlim(left=0)
+        truc.set_ylim(bottom=0)
+        truc.set_title(
+            "Tương quan giữa thu nhập GNI và gánh nặng chi trả lương thực theo khu vực"
+        )
+        truc.set_xlabel("GNI bình quân đầu người trung vị (USD/năm)")
+        truc.set_ylabel("Số ngày thu nhập trung vị cho 100 kg (Ngày)")
+        truc.grid(True, linestyle="--", alpha=0.4)
+        truc.legend(title="Khu vực World Bank", fontsize=8)
+
+        duong_dan_luu.parent.mkdir(parents=True, exist_ok=True)
+        hinh.savefig(duong_dan_luu, dpi=self.do_phan_giai, bbox_inches="tight")
+        plt.close(hinh)
+        return duong_dan_luu
+
+    def ve_bieu_do(
+        self,
+        du_lieu: pd.DataFrame | BoPhanTichChiTra,
+        thu_muc_hinh: Path,
+    ) -> list[Path]:
+        """Xuất đồng loạt 4 biểu đồ PNG vào ket_qua/hinh/."""
+        self._tach_bang_du_lieu(du_lieu, "ve_bieu_do")
+        danh_sach_tep = [
+            self.ve_h1_xu_huong_gia(
+                du_lieu,
+                thu_muc_hinh / "h1_xu_huong_gia_luong_thuc_2018_2025.png",
+            ),
+            self.ve_h2_ganh_nang_theo_nhom(
+                du_lieu,
+                thu_muc_hinh / "h2_ganh_nang_ngay_thu_nhap_theo_nhom.png",
+            ),
+            self.ve_h3_bien_dong_quoc_gia(
+                du_lieu,
+                thu_muc_hinh / "h3_bien_dong_ganh_nang_theo_quoc_gia.png",
+            ),
+            self.ve_h4_tuong_quan_gni(
+                du_lieu,
+                thu_muc_hinh / "h4_tuong_quan_gni_va_ganh_nang.png",
+            ),
+        ]
+        return danh_sach_tep
