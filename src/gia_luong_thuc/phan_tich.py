@@ -61,3 +61,74 @@ class BoPhanTichChiTra:
             return ket_qua_nhom.copy()
 
         raise KeyError(f"Không tìm thấy mã quốc gia hoặc nhóm thu nhập: '{khoa}'")
+
+    def ghep_hai_nguon(
+        self,
+        bang_gia: pd.DataFrame,
+        bang_gni: pd.DataFrame,
+        bang_quoc_gia: pd.DataFrame,
+    ) -> pd.DataFrame:
+        """Ghép bảng giá WFP với GNI và danh mục quốc gia World Bank."""
+        _kiem_tra_bang_va_cot(
+            bang_gia, ["countryiso3", "year", "gia_usd_kg"], "bang_gia"
+        )
+        _kiem_tra_bang_va_cot(
+            bang_gni, ["countryiso3", "year", "gni_usd_nam"], "bang_gni"
+        )
+        _kiem_tra_bang_va_cot(
+            bang_quoc_gia,
+            ["countryiso3", "ten_quoc_gia", "khu_vuc", "nhom_thu_nhap"],
+            "bang_quoc_gia",
+        )
+
+        so_dong_trai = len(bang_gia)
+        bang_gni_duy_nhat = bang_gni.drop_duplicates(subset=["countryiso3", "year"])
+        bang_qg_duy_nhat = bang_quoc_gia.drop_duplicates(subset=["countryiso3"])
+
+        bang_tam = pd.merge(
+            bang_gia,
+            bang_gni_duy_nhat[["countryiso3", "year", "gni_usd_nam"]],
+            on=["countryiso3", "year"],
+            how="left",
+            validate="many_to_one",
+        )
+        bang_ghep = pd.merge(
+            bang_tam,
+            bang_qg_duy_nhat[
+                ["countryiso3", "ten_quoc_gia", "khu_vuc", "nhom_thu_nhap"]
+            ],
+            on="countryiso3",
+            how="left",
+            validate="many_to_one",
+        )
+
+        if len(bang_ghep) != so_dong_trai:
+            raise LoiDuLieuError(
+                f"Số dòng bị lệch sau ghép: trước={so_dong_trai}, sau={len(bang_ghep)}"
+            )
+
+        so_khong_khop = int(bang_ghep["gni_usd_nam"].isna().sum())
+        ty_le_khong_khop = (so_khong_khop / so_dong_trai) * 100.0
+        nhat_ky.info(
+            "Ghép bảng xong: trái=%d, phải_gni=%d, sau_ghép=%d, không_khớp=%d (%.2f%%)",
+            so_dong_trai,
+            len(bang_gni_duy_nhat),
+            len(bang_ghep),
+            so_khong_khop,
+            ty_le_khong_khop,
+        )
+
+        mang_gia = bang_ghep["gia_usd_kg"].to_numpy(dtype=float)
+        mang_gni = bang_ghep["gni_usd_nam"].to_numpy(dtype=float)
+        dieu_kien_hop_le = (
+            (mang_gni > 0) & np.isfinite(mang_gni) & np.isfinite(mang_gia)
+        )
+        mang_ngay_thu_nhap = np.where(
+            dieu_kien_hop_le,
+            (100.0 * mang_gia) / (mang_gni / 365.0),
+            np.nan,
+        )
+        bang_ghep["ngay_thu_nhap_100kg"] = mang_ngay_thu_nhap
+
+        self._bang_ghep = bang_ghep
+        return bang_ghep.copy()
