@@ -132,3 +132,95 @@ class BoPhanTichChiTra:
 
         self._bang_ghep = bang_ghep
         return bang_ghep.copy()
+
+    def tong_hop(self, bang_du_lieu: pd.DataFrame, theo: list[str]) -> pd.DataFrame:
+        """Tổng hợp thống kê mô tả (trung vị, Q1, Q3, độ lệch chuẩn, số quan sát)."""
+        cot_can_kiem_tra = ["gia_usd_kg", "ngay_thu_nhap_100kg"]
+        for ten_cot in theo:
+            cot_can_kiem_tra.append(ten_cot)
+        _kiem_tra_bang_va_cot(bang_du_lieu, cot_can_kiem_tra, "bang_du_lieu")
+
+        def tinh_q1(chuoi: pd.Series) -> float:
+            return float(chuoi.quantile(0.25))
+
+        def tinh_q3(chuoi: pd.Series) -> float:
+            return float(chuoi.quantile(0.75))
+
+        bang_ket_qua = (
+            bang_du_lieu.groupby(theo, dropna=False)
+            .agg(
+                so_quan_sat=("gia_usd_kg", "count"),
+                gia_trung_vi=("gia_usd_kg", "median"),
+                ngay_thu_nhap_trung_vi=("ngay_thu_nhap_100kg", "median"),
+                ngay_thu_nhap_q1=("ngay_thu_nhap_100kg", tinh_q1),
+                ngay_thu_nhap_q3=("ngay_thu_nhap_100kg", tinh_q3),
+                ngay_thu_nhap_do_lech=("ngay_thu_nhap_100kg", "std"),
+            )
+            .reset_index()
+        )
+        return bang_ket_qua
+
+    def tinh_chi_so_cat_ngang(self, bang_ghep: pd.DataFrame) -> dict:
+        """Tính chỉ số gánh nặng theo nhóm thu nhập và tương quan mô tả GNI."""
+        _kiem_tra_bang_va_cot(
+            bang_ghep,
+            ["countryiso3", "gni_usd_nam", "nhom_thu_nhap", "ngay_thu_nhap_100kg"],
+            "bang_ghep",
+        )
+
+        bang_hop_le = bang_ghep.dropna(subset=["ngay_thu_nhap_100kg", "nhom_thu_nhap"])
+        if len(bang_hop_le) == 0:
+            raise LoiDuLieuError("Không có bản ghi hợp lệ để tính chỉ số cắt ngang.")
+
+        trung_vi_theo_nhom = bang_hop_le.groupby("nhom_thu_nhap")[
+            "ngay_thu_nhap_100kg"
+        ].median()
+
+        chi_tiet_nhom = {}
+        for ten_nhom, gia_tri in trung_vi_theo_nhom.items():
+            chi_tiet_nhom[str(ten_nhom)] = round(float(gia_tri), 2)
+
+        ngay_thap = float(trung_vi_theo_nhom.get("Low income", np.nan))
+        ngay_tb_cao = float(trung_vi_theo_nhom.get("Upper middle income", np.nan))
+        if np.isfinite(ngay_thap) and np.isfinite(ngay_tb_cao) and ngay_tb_cao > 0:
+            ty_so_chenh_lech = round(ngay_thap / ngay_tb_cao, 2)
+        else:
+            ty_so_chenh_lech = None
+
+        bang_cap_qg = (
+            bang_hop_le.groupby("countryiso3")
+            .agg(
+                gni_trung_vi=("gni_usd_nam", "median"),
+                ngay_trung_vi=("ngay_thu_nhap_100kg", "median"),
+            )
+            .dropna()
+        )
+        if len(bang_cap_qg) >= 2:
+            tuong_quan = round(
+                float(bang_cap_qg["gni_trung_vi"].corr(bang_cap_qg["ngay_trung_vi"])),
+                4,
+            )
+        else:
+            tuong_quan = None
+
+        return {
+            "so_quoc_gia_hop_le": int(bang_hop_le["countryiso3"].nunique()),
+            "ngay_thu_nhap_theo_nhom": chi_tiet_nhom,
+            "ty_so_chenh_lech_thap_tren_tb_cao": ty_so_chenh_lech,
+            "tuong_quan_gni_va_ngay_thu_nhap": tuong_quan,
+        }
+
+    def xuat_bang_nhom_thu_nhap(
+        self,
+        bang_ghep: pd.DataFrame,
+        thu_muc_ket_qua: Path,
+    ) -> Path:
+        """Xuất bảng b2_ganh_nang_theo_nhom_thu_nhap.csv vào ket_qua/bang/."""
+        bang_hop_le = bang_ghep.dropna(subset=["nhom_thu_nhap"])
+        bang_b2 = self.tong_hop(bang_hop_le, theo=["nhom_thu_nhap"])
+
+        thu_muc_bang = thu_muc_ket_qua / "bang"
+        thu_muc_bang.mkdir(parents=True, exist_ok=True)
+        duong_dan_luu = thu_muc_bang / "b2_ganh_nang_theo_nhom_thu_nhap.csv"
+        bang_b2.to_csv(duong_dan_luu, index=False)
+        return duong_dan_luu
