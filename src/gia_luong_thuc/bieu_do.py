@@ -10,6 +10,9 @@ from gia_luong_thuc.lop_co_so import LoiDuLieuError
 from gia_luong_thuc.phan_tich import BoPhanTichChiTra
 
 
+CHU_THICH_NGUON = "Nguồn: WFP & World Bank (2018–2025)"
+
+
 def _lay_dpi_tu_cau_hinh(cau_hinh: object) -> int:
     """Đọc độ phân giải DPI từ đối tượng CauHinhDuAn hoặc từ điển."""
     if isinstance(cau_hinh, dict):
@@ -18,7 +21,7 @@ def _lay_dpi_tu_cau_hinh(cau_hinh: object) -> int:
 
 
 class BoVeBieuDo:
-    """Dựng và xuất đồng bộ 4 biểu đồ PNG đạt chuẩn báo cáo."""
+    """Dựng và xuất đồng bộ 4 biểu đồ PNG cho báo cáo."""
 
     def __init__(self, cau_hinh: object) -> None:
         self.cau_hinh = cau_hinh
@@ -59,7 +62,7 @@ class BoVeBieuDo:
             .reset_index()
         )
 
-        hinh, truc = plt.subplots(figsize=(10, 5.5))
+        hinh, truc = plt.subplots(figsize=(11.5, 5.8))
         danh_sach_nhom = sorted(bang_quy["nhom_hang"].unique())
         for ten_nhom in danh_sach_nhom:
             du_lieu_nhom = bang_quy[bang_quy["nhom_hang"] == ten_nhom]
@@ -67,7 +70,7 @@ class BoVeBieuDo:
                 du_lieu_nhom["moc_quy"],
                 du_lieu_nhom["gia_usd_kg"],
                 marker="o",
-                markersize=3.5,
+                markersize=3.2,
                 linewidth=1.8,
                 label=ten_nhom,
             )
@@ -81,12 +84,22 @@ class BoVeBieuDo:
         )
         truc.set_ylim(bottom=0)
         truc.set_title(
-            "Xu hướng giá bán lẻ trung vị các nhóm lương thực thiết yếu (2018–2025)"
+            "Xu hướng giá bán lẻ trung vị các nhóm lương thực (2018–2025)",
+            fontsize=12,
+            fontweight="bold",
+            pad=12,
         )
         truc.set_xlabel("Thời gian (Theo quý)")
         truc.set_ylabel("Giá bán lẻ trung vị (USD/kg)")
         truc.grid(True, linestyle="--", alpha=0.4)
-        truc.legend(loc="upper left", frameon=True)
+        truc.legend(
+            title="Nhóm lương thực",
+            loc="upper left",
+            bbox_to_anchor=(1.02, 1.0),
+            frameon=True,
+            fontsize=9,
+        )
+        hinh.text(0.01, -0.02, CHU_THICH_NGUON, fontsize=8.5, color="#555555")
 
         duong_dan_luu.parent.mkdir(parents=True, exist_ok=True)
         hinh.savefig(duong_dan_luu, dpi=self.do_phan_giai, bbox_inches="tight")
@@ -116,26 +129,49 @@ class BoVeBieuDo:
             ket_qua_nhom, columns=["nhom_thu_nhap", "ngay_thu_nhap_trung_vi"]
         ).sort_values("ngay_thu_nhap_trung_vi", ascending=True)
 
-        hinh, truc = plt.subplots(figsize=(9, 4.8))
+        danh_sach_mau = []
+        for ten_nhom in bang_nhom["nhom_thu_nhap"]:
+            if ten_nhom in ("Low income", "LIC"):
+                danh_sach_mau.append("#e76f51")
+            else:
+                danh_sach_mau.append("#2a9d8f")
+
+        hinh, truc = plt.subplots(figsize=(10, 5.0))
         cac_cot = truc.barh(
             bang_nhom["nhom_thu_nhap"],
             bang_nhom["ngay_thu_nhap_trung_vi"],
-            color="#2a9d8f",
+            color=danh_sach_mau,
             height=0.55,
         )
-        truc.set_xlim(left=0)
 
+        gia_tri_lon_nhat = float(bang_nhom["ngay_thu_nhap_trung_vi"].max())
+        gioi_han_phai = max(gia_tri_lon_nhat * 1.18, 1.0)
+        truc.set_xlim(0, gioi_han_phai)
+
+        khoang_cach_nhan = gioi_han_phai * 0.015
         for cot in cac_cot:
             chieu_rong = cot.get_width()
             vi_tri_y = cot.get_y() + cot.get_height() / 2.0
-            truc.text(chieu_rong + 0.4, vi_tri_y, f"{chieu_rong:.1f} ngày", va="center")
+            truc.text(
+                chieu_rong + khoang_cach_nhan,
+                vi_tri_y,
+                f"{chieu_rong:.1f} ngày",
+                va="center",
+                fontsize=9.5,
+                fontweight="bold",
+                color="#264653",
+            )
 
         truc.set_title(
-            "Số ngày thu nhập trung vị cần để mua 100 kg lương thực theo nhóm thu nhập"
+            "Số ngày thu nhập trung vị cần để mua 100 kg lương thực theo nhóm thu nhập",
+            fontsize=11.5,
+            fontweight="bold",
+            pad=12,
         )
         truc.set_xlabel("Số ngày thu nhập bình quân đầu người (Ngày)")
         truc.set_ylabel("Nhóm thu nhập World Bank")
         truc.grid(axis="x", linestyle="--", alpha=0.4)
+        hinh.text(0.01, -0.02, CHU_THICH_NGUON, fontsize=8.5, color="#555555")
 
         duong_dan_luu.parent.mkdir(parents=True, exist_ok=True)
         hinh.savefig(duong_dan_luu, dpi=self.do_phan_giai, bbox_inches="tight")
@@ -174,7 +210,24 @@ class BoVeBieuDo:
         top_10 = bang_so_sanh.sort_values("muc_tang", ascending=False).head(10)
         top_10 = top_10.sort_values("muc_tang", ascending=True)
 
-        hinh, truc = plt.subplots(figsize=(9.5, 5.5))
+        ban_do_ten = {}
+        if "ten_quoc_gia" in bang_hop_le.columns:
+            bang_ten = (
+                bang_hop_le[["countryiso3", "ten_quoc_gia"]]
+                .dropna()
+                .drop_duplicates(subset=["countryiso3"])
+            )
+            for _, dong_ten in bang_ten.iterrows():
+                ma_qg = str(dong_ten["countryiso3"])
+                ten_qg = str(dong_ten["ten_quoc_gia"])
+                ban_do_ten[ma_qg] = f"{ten_qg} ({ma_qg})"
+
+        nhan_truc_y = []
+        for ma_qg in top_10.index:
+            ma_chuoi = str(ma_qg)
+            nhan_truc_y.append(ban_do_ten.get(ma_chuoi, ma_chuoi))
+
+        hinh, truc = plt.subplots(figsize=(10.8, 5.8))
         vi_tri_y = np.arange(len(top_10))
 
         truc.hlines(
@@ -183,26 +236,56 @@ class BoVeBieuDo:
             xmax=top_10["cuoi_ky"],
             color="#8d99ae",
             linewidth=2.2,
+            zorder=2,
         )
         truc.scatter(
-            top_10["dau_ky"], vi_tri_y, color="#457b9d", s=70, label="Đầu kỳ (2018–2019)"
+            top_10["dau_ky"],
+            vi_tri_y,
+            color="#457b9d",
+            s=75,
+            label="Đầu kỳ (2018–2019)",
+            zorder=3,
         )
         truc.scatter(
             top_10["cuoi_ky"],
             vi_tri_y,
             color="#e63946",
-            s=70,
+            s=75,
             label="Hậu cú sốc (2023–2025)",
+            zorder=3,
         )
 
+        gia_tri_max = float(max(top_10["dau_ky"].max(), top_10["cuoi_ky"].max()))
+        gioi_han_phai = max(gia_tri_max * 1.18, 1.0)
+        truc.set_xlim(0, gioi_han_phai)
+
+        khoang_cach_nhan = gioi_han_phai * 0.015
+        for chi_so, (_, dong) in enumerate(top_10.iterrows()):
+            vi_tri_x = max(float(dong["dau_ky"]), float(dong["cuoi_ky"]))
+            muc_tang = float(dong["muc_tang"])
+            dau = "+" if muc_tang >= 0 else ""
+            truc.text(
+                vi_tri_x + khoang_cach_nhan,
+                chi_so,
+                f"{dau}{muc_tang:.1f} ngày",
+                va="center",
+                fontsize=8.5,
+                color="#333333",
+            )
+
         truc.set_yticks(vi_tri_y)
-        truc.set_yticklabels(list(top_10.index))
-        truc.set_xlim(left=0)
-        truc.set_title("Top 10 quốc gia tăng gánh nặng chi trả lương thực mạnh nhất")
+        truc.set_yticklabels(nhan_truc_y, fontsize=9)
+        truc.set_title(
+            "Top 10 quốc gia tăng gánh nặng chi trả lương thực mạnh nhất",
+            fontsize=12,
+            fontweight="bold",
+            pad=12,
+        )
         truc.set_xlabel("Số ngày thu nhập trung vị cho 100 kg lương thực (Ngày)")
-        truc.set_ylabel("Mã quốc gia (ISO-3)")
+        truc.set_ylabel("Quốc gia")
         truc.grid(axis="x", linestyle="--", alpha=0.4)
-        truc.legend(loc="lower right")
+        truc.legend(loc="lower right", frameon=True)
+        hinh.text(0.01, -0.02, CHU_THICH_NGUON, fontsize=8.5, color="#555555")
 
         duong_dan_luu.parent.mkdir(parents=True, exist_ok=True)
         hinh.savefig(duong_dan_luu, dpi=self.do_phan_giai, bbox_inches="tight")
@@ -229,27 +312,50 @@ class BoVeBieuDo:
             .reset_index()
         )
 
-        hinh, truc = plt.subplots(figsize=(9.5, 5.5))
+        hinh, truc = plt.subplots(figsize=(11.5, 5.8))
         danh_sach_kv = sorted(bang_qg["khu_vuc"].unique())
         for ten_kv in danh_sach_kv:
             nhom_kv = bang_qg[bang_qg["khu_vuc"] == ten_kv]
             truc.scatter(
                 nhom_kv["gni_trung_vi"],
                 nhom_kv["ngay_trung_vi"],
-                s=55,
-                alpha=0.8,
+                s=60,
+                alpha=0.82,
+                edgecolors="white",
+                linewidth=0.5,
                 label=ten_kv,
+            )
+
+        top_ganh_nang = bang_qg.sort_values("ngay_trung_vi", ascending=False).head(5)
+        for _, dong in top_ganh_nang.iterrows():
+            truc.annotate(
+                str(dong["countryiso3"]),
+                (float(dong["gni_trung_vi"]), float(dong["ngay_trung_vi"])),
+                xytext=(5, 4),
+                textcoords="offset points",
+                fontsize=8.5,
+                color="#333333",
             )
 
         truc.set_xlim(left=0)
         truc.set_ylim(bottom=0)
         truc.set_title(
-            "Tương quan giữa thu nhập GNI và gánh nặng chi trả lương thực theo khu vực"
+            "Tương quan giữa thu nhập GNI và gánh nặng chi trả lương thực theo khu vực",
+            fontsize=12,
+            fontweight="bold",
+            pad=12,
         )
         truc.set_xlabel("GNI bình quân đầu người trung vị (USD/năm)")
         truc.set_ylabel("Số ngày thu nhập trung vị cho 100 kg (Ngày)")
         truc.grid(True, linestyle="--", alpha=0.4)
-        truc.legend(title="Khu vực World Bank", fontsize=8)
+        truc.legend(
+            title="Khu vực World Bank",
+            loc="upper left",
+            bbox_to_anchor=(1.02, 1.0),
+            frameon=True,
+            fontsize=8.5,
+        )
+        hinh.text(0.01, -0.02, CHU_THICH_NGUON, fontsize=8.5, color="#555555")
 
         duong_dan_luu.parent.mkdir(parents=True, exist_ok=True)
         hinh.savefig(duong_dan_luu, dpi=self.do_phan_giai, bbox_inches="tight")
