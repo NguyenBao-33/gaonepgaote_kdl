@@ -856,3 +856,85 @@ def phan_tich_do_nhay(
         bang_kq_flag = pd.DataFrame(dong_flag)
 
     return bang_kq_gio, bang_kq_flag
+
+
+def phan_tich_mua_vu_va_do_tre_thang(
+    bang_ghep: pd.DataFrame,
+    cau_hinh: object | None = None,
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """Khử lạm phát năm tính mùa vụ 12 tháng, trượt 3 tháng và độ trễ đỉnh."""
+    _kiem_tra_bang_va_cot(
+        bang_ghep, ["date", "year", "gia_usd_kg", "nhom_thu_nhap"], "bang_ghep"
+    )
+    cu_soc = _lay_cau_hinh(cau_hinh, "giai_doan_cu_soc")
+    bang = bang_ghep.copy()
+    bang["date"] = pd.to_datetime(bang["date"], errors="coerce")
+    bang["_nam"] = pd.to_numeric(bang["year"], errors="coerce")
+    bang["gia_usd_kg"] = pd.to_numeric(bang["gia_usd_kg"], errors="coerce")
+    bang = bang.dropna(subset=["date", "gia_usd_kg"])
+    bang = bang[bang["gia_usd_kg"] > 0].copy()
+
+    if bang.empty:
+        return pd.DataFrame(), pd.DataFrame(), pd.DataFrame()
+
+    bang["thang"] = bang["date"].dt.month.astype(int)
+    bang["nam_thang"] = bang["date"].dt.to_period("M").astype(str)
+
+    gia_nam = (
+        bang.groupby("_nam")["gia_usd_kg"]
+        .transform("median")
+        .to_numpy(dtype=np.float64)
+    )
+    gia_arr = bang["gia_usd_kg"].to_numpy(dtype=np.float64)
+    chi_so = np.full(gia_arr.shape, np.nan, dtype=np.float64)
+    np.divide(
+        gia_arr * 100.0,
+        gia_nam,
+        out=chi_so,
+        where=(gia_nam > 0) & np.isfinite(gia_nam),
+    )
+    bang["chi_so_mua_vu_dong"] = chi_so
+
+    bang_mua_vu = (
+        bang.groupby("thang", as_index=False)["chi_so_mua_vu_dong"]
+        .median()
+        .rename(columns={"chi_so_mua_vu_dong": "chi_so_mua_vu"})
+        .sort_values("thang")
+        .reset_index(drop=True)
+    )
+    bang_mua_vu["chi_so_mua_vu"] = bang_mua_vu["chi_so_mua_vu"].round(2)
+
+    chuoi_thang = (
+        bang.groupby(["nhom_thu_nhap", "nam_thang"], dropna=False, as_index=False)
+        .agg(gia_trung_vi=("gia_usd_kg", "median"))
+        .sort_values(["nhom_thu_nhap", "nam_thang"])
+        .reset_index(drop=True)
+    )
+    chuoi_thang["gia_truot_3_thang"] = chuoi_thang.groupby(
+        "nhom_thu_nhap", dropna=False
+    )["gia_trung_vi"].transform(lambda s: s.rolling(3, min_periods=1).median())
+
+    bang_soc = bang[bang["_nam"].isin(cu_soc)]
+    dong_tre: list[dict[str, Any]] = []
+    if not bang_soc.empty:
+        theo_thang_tc = bang_soc.groupby("nam_thang")["gia_usd_kg"].median()
+        thang_dinh_tc = str(theo_thang_tc.idxmax())
+        nam_tc, m_tc = (int(x) for x in thang_dinh_tc.split("-"))
+
+        for nhom, grp in bang_soc.dropna(subset=["nhom_thu_nhap"]).groupby(
+            "nhom_thu_nhap"
+        ):
+            theo_thang = grp.groupby("nam_thang")["gia_usd_kg"].median()
+            thang_dinh = str(theo_thang.idxmax())
+            nam_n, m_n = (int(x) for x in thang_dinh.split("-"))
+            do_tre = (nam_n - nam_tc) * 12 + (m_n - m_tc)
+            dong_tre.append(
+                {
+                    "nhom_thu_nhap": str(nhom),
+                    "thang_dinh_toan_cau": thang_dinh_tc,
+                    "thang_dinh_nhom": thang_dinh,
+                    "gia_dinh_usd_kg": round(float(theo_thang.max()), 3),
+                    "do_tre_thang": int(do_tre),
+                }
+            )
+    return bang_mua_vu, chuoi_thang, pd.DataFrame(dong_tre)
