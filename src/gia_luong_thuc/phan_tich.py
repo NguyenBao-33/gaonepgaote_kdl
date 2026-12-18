@@ -460,3 +460,13 @@ class BoPhanTichChiTra:
         duong_dan_luu = thu_muc_bang / "b2_ganh_nang_theo_nhom_thu_nhap.csv"
         bang_b2.to_csv(duong_dan_luu, index=False, encoding="utf-8")
         return duong_dan_luu
+
+
+def loc_theo_giai_doan(
+    bang_ghep: pd.DataFrame,
+    cac_nam: list[int],
+) -> pd.DataFrame:
+    """Lọc bản ghi theo danh sách năm (tự ép kiểu số để tránh lệch kiểu chuỗi)."""
+    _kiem_tra_bang_va_cot(bang_ghep, ["year"], "bang_ghep")
+    nam_so = pd.to_numeric(bang_ghep["year"], errors="coerce")
+    return bang_ghep[nam_so.isin(cac_nam)].copy()
