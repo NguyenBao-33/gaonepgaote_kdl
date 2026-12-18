@@ -681,3 +681,82 @@ def phan_ra_hieu_ung_kep(
             "chenh_lech_ngay", ascending=False
         ).reset_index(drop=True)
     return ket_qua
+
+
+def _dam_bao_gni_ngay(
+    bang_ghep: pd.DataFrame,
+    so_ngay_nam: float = 365.0,
+) -> pd.DataFrame:
+    """Bổ sung cột gni_ngay_usd nếu bảng đầu vào chưa có."""
+    bang = bang_ghep.copy()
+    if "gni_ngay_usd" not in bang.columns and "gni_usd_nam" in bang.columns:
+        gni_arr = pd.to_numeric(bang["gni_usd_nam"], errors="coerce").to_numpy(
+            dtype=np.float64
+        )
+        gni_ngay = np.full(gni_arr.shape, np.nan, dtype=np.float64)
+        hop_le = (gni_arr > 0) & np.isfinite(gni_arr)
+        np.divide(gni_arr, so_ngay_nam, out=gni_ngay, where=hop_le)
+        bang["gni_ngay_usd"] = gni_ngay
+    return bang
+
+
+def tinh_gio_dinh_duong(
+    bang_ghep: pd.DataFrame,
+    cau_hinh: object | None = None,
+    trong_so_gio: dict[str, tuple[list[str], float]] | None = None,
+) -> pd.DataFrame:
+    """Tính chi phí và số ngày thu nhập cho giỏ 100 kg có trọng số dinh dưỡng."""
+    _kiem_tra_bang_va_cot(
+        bang_ghep,
+        ["nhom_thu_nhap", "mat_hang", "gia_usd_kg", "gni_usd_nam"],
+        "bang_ghep",
+    )
+    so_ngay_nam = float(_lay_cau_hinh(cau_hinh, "so_ngay_trong_nam"))
+    khoi_luong_chuan = float(_lay_cau_hinh(cau_hinh, "khoi_luong_gio_hang_kg"))
+    bang_trong_so = (
+        trong_so_gio
+        if trong_so_gio is not None
+        else _lay_cau_hinh(cau_hinh, "trong_so_gio_100kg")
+    )
+    bang = _dam_bao_gni_ngay(bang_ghep, so_ngay_nam=so_ngay_nam).dropna(
+        subset=["nhom_thu_nhap"]
+    )
+
+    cac_dong: list[dict[str, Any]] = []
+    for nhom, bang_n in bang.groupby("nhom_thu_nhap"):
+        mang_gni = bang_n["gni_ngay_usd"].dropna().to_numpy(dtype=np.float64)
+        gni_ngay_tv = float(np.median(mang_gni)) if mang_gni.size > 0 else np.nan
+        tong_chi_phi = 0.0
+        tong_kg = 0.0
+
+        for _, (ds_hang, so_kg) in bang_trong_so.items():
+            sub = bang_n[bang_n["mat_hang"].isin(ds_hang)]["gia_usd_kg"].dropna()
+            if not sub.empty:
+                tong_chi_phi += float(sub.median()) * float(so_kg)
+                tong_kg += float(so_kg)
+
+        chi_phi_100kg = (
+            (tong_chi_phi / tong_kg * khoi_luong_chuan) if tong_kg > 0 else np.nan
+        )
+        so_ngay = (
+            chi_phi_100kg / gni_ngay_tv
+            if np.isfinite(chi_phi_100kg)
+            and np.isfinite(gni_ngay_tv)
+            and gni_ngay_tv > 0
+            else np.nan
+        )
+        cac_dong.append(
+            {
+                "nhom_thu_nhap": str(nhom),
+                "chi_phi_gio_dinh_duong_usd": _lam_tron_an_toan(chi_phi_100kg, 2),
+                "so_ngay_thu_nhap_gio_dinh_duong": _lam_tron_an_toan(so_ngay, 2),
+                "do_phu_gio_kg": round(tong_kg, 1),
+            }
+        )
+
+    ket_qua = pd.DataFrame(cac_dong)
+    if not ket_qua.empty:
+        ket_qua = ket_qua.sort_values(
+            "so_ngay_thu_nhap_gio_dinh_duong", ascending=False, na_position="last"
+        ).reset_index(drop=True)
+    return ket_qua
