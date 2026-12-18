@@ -938,3 +938,111 @@ def phan_tich_mua_vu_va_do_tre_thang(
                 }
             )
     return bang_mua_vu, chuoi_thang, pd.DataFrame(dong_tre)
+
+
+def xuat_day_du_bang(
+    bang_ghep: pd.DataFrame,
+    thu_muc_ket_qua: Path | str = "ket_qua",
+    cau_hinh: object | None = None,
+) -> dict[str, str]:
+    """Xuất các bảng CSV chuẩn b1-b3 (và b4 nếu có cột date) mã hóa UTF-8."""
+    bo_pt = BoPhanTichChiTra(cau_hinh=cau_hinh)
+    thu_muc_bang = Path(thu_muc_ket_qua) / "bang"
+    thu_muc_bang.mkdir(parents=True, exist_ok=True)
+    duong_dan: dict[str, str] = {}
+
+    cot_hang = "mat_hang" if "mat_hang" in bang_ghep.columns else "nhom_hang"
+    if "date" in bang_ghep.columns:
+        bang_tam = bang_ghep.copy()
+        ngay = pd.to_datetime(bang_tam["date"], errors="coerce")
+        if ngay.notna().any():
+            bang_tam["year_quarter"] = ngay.dt.to_period("Q").astype(str)
+            b1 = bo_pt.tong_hop(bang_tam, theo=["year_quarter", cot_hang])
+        else:
+            b1 = bo_pt.tong_hop(bang_ghep, theo=["year", cot_hang])
+    else:
+        b1 = bo_pt.tong_hop(bang_ghep, theo=["year", cot_hang])
+    p1 = thu_muc_bang / "b1_xu_huong_gia_theo_quy.csv"
+    b1.to_csv(p1, index=False, encoding="utf-8")
+    duong_dan["b1"] = str(p1)
+
+    cot_b2 = (
+        ["nhom_thu_nhap", "year"]
+        if "year" in bang_ghep.columns
+        else ["nhom_thu_nhap"]
+    )
+    b2 = bo_pt.tong_hop(
+        bang_ghep.dropna(subset=["nhom_thu_nhap"]), theo=cot_b2
+    )
+    p2 = thu_muc_bang / "b2_ganh_nang_theo_nhom_thu_nhap.csv"
+    b2.to_csv(p2, index=False, encoding="utf-8")
+    duong_dan["b2"] = str(p2)
+
+    cot_b3 = [
+        c
+        for c in ["countryiso3", "ten_quoc_gia", "nhom_thu_nhap", "year"]
+        if c in bang_ghep.columns
+    ]
+    b3 = bo_pt.tong_hop(bang_ghep, theo=cot_b3)
+    p3 = thu_muc_bang / "b3_bien_dong_theo_quoc_gia.csv"
+    b3.to_csv(p3, index=False, encoding="utf-8")
+    duong_dan["b3"] = str(p3)
+
+    if "date" in bang_ghep.columns and "year" in bang_ghep.columns:
+        _, chuoi_thang, _ = phan_tich_mua_vu_va_do_tre_thang(
+            bang_ghep, cau_hinh=cau_hinh
+        )
+        if not chuoi_thang.empty:
+            p4 = thu_muc_bang / "b4_chuoi_thang_va_mua_vu.csv"
+            chuoi_thang.to_csv(p4, index=False, encoding="utf-8")
+            duong_dan["b4"] = str(p4)
+
+    return duong_dan
+
+
+def xuat_tom_tat_json(
+    ket_qua: dict[str, Any],
+    duong_dan_json: Path | str = "ket_qua/tom_tat.json",
+    thong_tin_bo_sung: dict[str, Any] | None = None,
+) -> Path:
+    """Xuất tệp tom_tat.json mã hóa UTF-8 với đầy đủ 13 khóa bắt buộc."""
+    bo_sung = thong_tin_bo_sung or {}
+    noi_dung: dict[str, Any] = {
+        "nhom": bo_sung.get("nhom", ""),
+        "thanh_vien": bo_sung.get("thanh_vien", []),
+        "cau_hoi": bo_sung.get(
+            "cau_hoi",
+            "Biến động giá lương thực 2018-2025 và gánh nặng chi trả theo thu nhập",
+        ),
+        "nguon_du_lieu": bo_sung.get(
+            "nguon_du_lieu", ["WFP Global Food Prices", "World Bank API"]
+        ),
+        "so_dong_tho": bo_sung.get("so_dong_tho", 0),
+        "so_dong_sach": bo_sung.get("so_dong_sach", 0),
+        "thong_ke_lam_sach": bo_sung.get("thong_ke_lam_sach", {}),
+        "ket_qua": ket_qua,
+        "hinh": bo_sung.get("hinh", []),
+        "bang": bo_sung.get("bang", []),
+        "seed": bo_sung.get("seed", 42),
+        "phien_ban_python": sys.version.split()[0],
+        "thoi_gian_chay_giay": bo_sung.get("thoi_gian_chay_giay", 0.0),
+    }
+    duong_dan = Path(duong_dan_json)
+    duong_dan.parent.mkdir(parents=True, exist_ok=True)
+    with open(duong_dan, "w", encoding="utf-8") as tep:
+        json.dump(noi_dung, tep, ensure_ascii=False, indent=2, default=str)
+    return duong_dan
+
+
+def tong_hop(df: pd.DataFrame, theo: list[str]) -> pd.DataFrame:
+    """Hàm công khai vỏ mỏng gom nhóm thống kê mô tả qua BoPhanTichChiTra."""
+    return BoPhanTichChiTra(cau_hinh={}).tong_hop(df, theo=theo)
+
+
+def tra_loi_cau_hoi(df: pd.DataFrame) -> dict[str, object]:
+    """Hàm công khai vỏ mỏng trả về đầy đủ bộ chỉ số trả lời câu hỏi đề tài."""
+    bo_pt = BoPhanTichChiTra(cau_hinh={})
+    ket_qua: dict[str, object] = dict(bo_pt.tinh_chi_so_cat_ngang(df))
+    if "year" in df.columns:
+        ket_qua.update(phan_tich_xu_huong_thoi_gian(df, cau_hinh={}))
+    return ket_qua
