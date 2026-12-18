@@ -536,3 +536,71 @@ def phan_tich_xu_huong_thoi_gian(
         "quoc_gia_tang_manh_nhat": _tim_tang_manh_nhat("countryiso3"),
         "ty_so_bat_binh_dang_p90_p10": p90_tren_p10,
     }
+
+
+def phan_tich_cung_nhac_gia(
+    bang_ghep: pd.DataFrame,
+    cau_hinh: object | None = None,
+) -> pd.DataFrame:
+    """Đo tỷ lệ hạ nhiệt giá sau đỉnh 2022-2023, IQR, CV% và P90/P10 theo nhóm."""
+    _kiem_tra_bang_va_cot(
+        bang_ghep,
+        ["nhom_thu_nhap", "year", "gia_usd_kg", "ngay_thu_nhap_100kg"],
+        "bang_ghep",
+    )
+    dinh_soc = _lay_cau_hinh(cau_hinh, "giai_doan_dinh_soc")
+    hau_soc = _lay_cau_hinh(cau_hinh, "giai_doan_hau_soc")
+
+    bang_loc = bang_ghep.dropna(subset=["nhom_thu_nhap"]).copy()
+    bang_loc["_nam"] = pd.to_numeric(bang_loc["year"], errors="coerce")
+
+    cac_dong: list[dict[str, Any]] = []
+    for nhom, bang_n in bang_loc.groupby("nhom_thu_nhap"):
+        m_dinh = (
+            bang_n[bang_n["_nam"].isin(dinh_soc)]["gia_usd_kg"]
+            .dropna()
+            .to_numpy(dtype=np.float64)
+        )
+        m_hau = (
+            bang_n[bang_n["_nam"].isin(hau_soc)]["gia_usd_kg"]
+            .dropna()
+            .to_numpy(dtype=np.float64)
+        )
+        m_ngay = bang_n["ngay_thu_nhap_100kg"].dropna().to_numpy(dtype=np.float64)
+
+        gia_dinh = float(np.median(m_dinh)) if m_dinh.size > 0 else np.nan
+        gia_hau = float(np.median(m_hau)) if m_hau.size > 0 else np.nan
+        ha_nhiet = (
+            (gia_dinh - gia_hau) / gia_dinh * 100.0
+            if np.isfinite(gia_dinh) and gia_dinh > 0 and np.isfinite(gia_hau)
+            else np.nan
+        )
+
+        if m_ngay.size > 0:
+            p10, q25, q75, p90 = np.percentile(m_ngay, [10, 25, 75, 90])
+            iqr = float(q75 - q25)
+            tb = float(np.mean(m_ngay))
+            lech = float(np.std(m_ngay, ddof=1)) if m_ngay.size >= 2 else 0.0
+            cv = (lech / tb * 100.0) if tb > 0 else np.nan
+            p90_p10 = (p90 / p10) if p10 > 0 else np.nan
+        else:
+            iqr, cv, p90_p10 = np.nan, np.nan, np.nan
+
+        cac_dong.append(
+            {
+                "nhom_thu_nhap": str(nhom),
+                "gia_dinh_usd_kg": _lam_tron_an_toan(gia_dinh, 3),
+                "gia_hau_soc_usd_kg": _lam_tron_an_toan(gia_hau, 3),
+                "ty_le_ha_nhiet_pct": _lam_tron_an_toan(ha_nhiet, 2),
+                "iqr_so_ngay": _lam_tron_an_toan(iqr, 2),
+                "he_so_bien_thien_cv_pct": _lam_tron_an_toan(cv, 2),
+                "p90_tren_p10": _lam_tron_an_toan(p90_p10, 2),
+            }
+        )
+
+    ket_qua = pd.DataFrame(cac_dong)
+    if not ket_qua.empty:
+        ket_qua = ket_qua.sort_values(
+            "iqr_so_ngay", ascending=False, na_position="last"
+        ).reset_index(drop=True)
+    return ket_qua
