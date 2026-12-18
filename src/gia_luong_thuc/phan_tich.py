@@ -470,3 +470,69 @@ def loc_theo_giai_doan(
     _kiem_tra_bang_va_cot(bang_ghep, ["year"], "bang_ghep")
     nam_so = pd.to_numeric(bang_ghep["year"], errors="coerce")
     return bang_ghep[nam_so.isin(cac_nam)].copy()
+
+
+def phan_tich_xu_huong_thoi_gian(
+    bang_ghep: pd.DataFrame,
+    cau_hinh: object | None = None,
+) -> dict[str, Any]:
+    """Tính % tăng giá qua cú sốc, quốc gia/mặt hàng tăng gánh nặng mạnh nhất."""
+    _kiem_tra_bang_va_cot(
+        bang_ghep,
+        ["countryiso3", "year", "gia_usd_kg", "ngay_thu_nhap_100kg"],
+        "bang_ghep",
+    )
+    dau_ky = _lay_cau_hinh(cau_hinh, "giai_doan_dau_ky")
+    cu_soc = _lay_cau_hinh(cau_hinh, "giai_doan_cu_soc")
+    cuoi_ky = _lay_cau_hinh(cau_hinh, "giai_doan_cuoi_ky")
+
+    bang_dau = loc_theo_giai_doan(bang_ghep, dau_ky)
+    bang_soc = loc_theo_giai_doan(bang_ghep, cu_soc)
+    bang_cuoi = loc_theo_giai_doan(bang_ghep, cuoi_ky)
+
+    gia_dau = (
+        float(bang_dau["gia_usd_kg"].dropna().median())
+        if bang_dau["gia_usd_kg"].notna().any()
+        else np.nan
+    )
+    gia_soc = (
+        float(bang_soc["gia_usd_kg"].dropna().median())
+        if bang_soc["gia_usd_kg"].notna().any()
+        else np.nan
+    )
+    tang_gia_pct = (
+        (gia_soc - gia_dau) / gia_dau * 100.0
+        if np.isfinite(gia_dau) and gia_dau > 0 and np.isfinite(gia_soc)
+        else np.nan
+    )
+
+    def _tim_tang_manh_nhat(cot_nhom: str) -> dict[str, Any] | None:
+        if cot_nhom not in bang_ghep.columns:
+            return None
+        s_dau = bang_dau.groupby(cot_nhom)["ngay_thu_nhap_100kg"].median()
+        s_cuoi = bang_cuoi.groupby(cot_nhom)["ngay_thu_nhap_100kg"].median()
+        chenh = (s_cuoi - s_dau).dropna()
+        if len(chenh) == 0:
+            return None
+        ten = str(chenh.idxmax())
+        return {
+            "ten": ten,
+            "tang_ngay_thu_nhap": _lam_tron_an_toan(chenh.loc[ten], 2),
+        }
+
+    cot_hang = "mat_hang" if "mat_hang" in bang_ghep.columns else "nhom_hang"
+    mang_ngay = bang_ghep["ngay_thu_nhap_100kg"].dropna().to_numpy(dtype=np.float64)
+    p90_tren_p10 = None
+    if mang_ngay.size >= 2:
+        p10, p90 = np.percentile(mang_ngay, [10, 90])
+        if p10 > 0:
+            p90_tren_p10 = _lam_tron_an_toan(p90 / p10, 2)
+
+    return {
+        "gia_trung_vi_dau_ky_usd_kg": _lam_tron_an_toan(gia_dau, 3),
+        "gia_trung_vi_cu_soc_usd_kg": _lam_tron_an_toan(gia_soc, 3),
+        "ty_le_tang_gia_cu_soc_pct": _lam_tron_an_toan(tang_gia_pct, 2),
+        "mat_hang_tang_manh_nhat": _tim_tang_manh_nhat(cot_hang),
+        "quoc_gia_tang_manh_nhat": _tim_tang_manh_nhat("countryiso3"),
+        "ty_so_bat_binh_dang_p90_p10": p90_tren_p10,
+    }
