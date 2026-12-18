@@ -1,5 +1,9 @@
+import json
 import logging
 from pathlib import Path
+import sys
+from typing import Any
+
 import numpy as np
 import pandas as pd
 
@@ -24,6 +28,24 @@ BAN_DO_NHOM_HANG = {
     "milk and dairy": "Sữa & chế phẩm sữa",
 }
 
+CAU_HINH_MAC_DINH: dict[str, Any] = {
+    "khoi_luong_gio_hang_kg": 100.0,
+    "so_ngay_trong_nam": 365.0,
+    "giai_doan_dau_ky": [2018, 2019],
+    "giai_doan_cu_soc": [2020, 2021, 2022, 2023],
+    "giai_doan_dinh_soc": [2022, 2023],
+    "giai_doan_hau_soc": [2024, 2025],
+    "giai_doan_cuoi_ky": [2023, 2024, 2025],
+    "nhom_thu_nhap_thap": "Low income",
+    "nhom_thu_nhap_trung_binh_cao": "Upper middle income",
+    "trong_so_gio_100kg": {
+        "Ngu_coc": (["Rice", "Wheat", "Wheat flour", "Maize", "Bread"], 60.0),
+        "Dau": (["Beans"], 20.0),
+        "Dau_an": (["Oil"], 10.0),
+        "Duong": (["Sugar"], 10.0),
+    },
+}
+
 
 def _kiem_tra_bang_va_cot(
     bang: pd.DataFrame,
@@ -33,22 +55,18 @@ def _kiem_tra_bang_va_cot(
     """Kiểm tra bảng không rỗng và chứa đủ các cột bắt buộc."""
     if bang is None or len(bang) == 0:
         raise LoiDuLieuError(f"Bảng dữ liệu '{ten_bang}' đang rỗng.")
-
-    cot_thieu = []
-    for ten_cot in danh_sach_cot:
-        if ten_cot not in bang.columns:
-            cot_thieu.append(ten_cot)
-
-    if len(cot_thieu) > 0:
-        raise ThieuCotError(f"Bảng '{ten_bang}' thiếu các cột bắt buộc: {cot_thieu}")
+    cot_thieu = [cot for cot in danh_sach_cot if cot not in bang.columns]
+    if cot_thieu:
+        raise ThieuCotError(
+            f"Bảng '{ten_bang}' thiếu các cột bắt buộc: {cot_thieu}"
+        )
 
 
 def _chuan_hoa_bang_gia(bang_gia: pd.DataFrame) -> pd.DataFrame:
     """Chuẩn hóa tên cột bảng giá WFP để tương thích dữ liệu sạch thực tế."""
     if bang_gia is None or len(bang_gia) == 0:
         raise LoiDuLieuError("Bảng dữ liệu 'bang_gia' đang rỗng.")
-
-    bang = bang_gia.copy(deep=False)
+    bang = bang_gia.copy()
     if "gia_usd_kg" not in bang.columns and "usdprice_kg" in bang.columns:
         bang["gia_usd_kg"] = bang["usdprice_kg"]
     if "nhom_hang" not in bang.columns and "category" in bang.columns:
@@ -62,11 +80,39 @@ def _chuan_hoa_bang_gni(bang_gni: pd.DataFrame) -> pd.DataFrame:
     """Chuẩn hóa tên cột bảng World Bank để tương thích dữ liệu sạch thực tế."""
     if bang_gni is None or len(bang_gni) == 0:
         raise LoiDuLieuError("Bảng dữ liệu 'bang_gni' đang rỗng.")
-
-    bang = bang_gni.copy(deep=False)
+    bang = bang_gni.copy()
     if "gni_usd_nam" not in bang.columns and "gni_per_capita" in bang.columns:
         bang["gni_usd_nam"] = bang["gni_per_capita"]
     return bang
+
+
+def _lay_cau_hinh(cau_hinh: object | None, khoa: str) -> Any:
+    """Đọc tham số phân tích từ dict, CauHinhDuAn hoặc đối tượng cấu hình."""
+    mac_dinh = CAU_HINH_MAC_DINH[khoa]
+    if cau_hinh is None:
+        return mac_dinh
+    if isinstance(cau_hinh, dict):
+        phan_tich = cau_hinh.get("phan_tich")
+        if isinstance(phan_tich, dict) and khoa in phan_tich:
+            return phan_tich[khoa]
+        return cau_hinh.get(khoa, mac_dinh)
+    phan_tich = getattr(cau_hinh, "phan_tich", None)
+    if isinstance(phan_tich, dict) and khoa in phan_tich:
+        return phan_tich[khoa]
+    du_lieu = getattr(cau_hinh, "du_lieu", None)
+    if isinstance(du_lieu, dict) and isinstance(du_lieu.get("phan_tich"), dict):
+        return du_lieu["phan_tich"].get(khoa, mac_dinh)
+    return mac_dinh
+
+
+def _lam_tron_an_toan(gia_tri: float | int | None, chu_so: int = 2) -> float | None:
+    """Làm tròn số thực an toàn cho JSON (trả về None nếu NaN hoặc vô cực)."""
+    if gia_tri is None:
+        return None
+    so = float(gia_tri)
+    if not np.isfinite(so):
+        return None
+    return round(so, chu_so)
 
 
 class BoPhanTichChiTra:
@@ -75,11 +121,39 @@ class BoPhanTichChiTra:
     def __init__(self, cau_hinh: object) -> None:
         self.cau_hinh = cau_hinh
         self._bang_ghep = pd.DataFrame()
+        self._bao_cao_khop: dict[str, Any] = {}
 
     @property
     def bang_ghep(self) -> pd.DataFrame:
         """Trả về bản sao bảng đã ghép để bảo toàn dữ liệu bên trong đối tượng."""
         return self._bang_ghep.copy()
+
+    @property
+    def bao_cao_khop(self) -> dict[str, Any]:
+        """Trả về bản sao thống kê kiểm toán khớp khóa gần nhất."""
+        return dict(self._bao_cao_khop)
+
+    @staticmethod
+    def tinh_so_ngay_thu_nhap(
+        gia_usd_kg: np.ndarray | pd.Series,
+        gni_usd_nam: np.ndarray | pd.Series,
+        khoi_luong_kg: float = 100.0,
+        so_ngay_nam: float = 365.0,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Tính vector hóa (gni_ngay, chi_phi_gio, so_ngay_thu_nhap) bằng NumPy."""
+        mang_gia = np.asarray(gia_usd_kg, dtype=np.float64)
+        mang_gni = np.asarray(gni_usd_nam, dtype=np.float64)
+        gni_hop_le = (mang_gni > 0) & np.isfinite(mang_gni)
+        gia_hop_le = (mang_gia > 0) & np.isfinite(mang_gia)
+
+        gni_ngay = np.full(mang_gni.shape, np.nan, dtype=np.float64)
+        np.divide(mang_gni, so_ngay_nam, out=gni_ngay, where=gni_hop_le)
+
+        chi_phi_gio = np.where(gia_hop_le, mang_gia * khoi_luong_kg, np.nan)
+        so_ngay = np.full(mang_gia.shape, np.nan, dtype=np.float64)
+        dieu_kien = gia_hop_le & gni_hop_le & (gni_ngay > 0)
+        np.divide(chi_phi_gio, gni_ngay, out=so_ngay, where=dieu_kien)
+        return gni_ngay, chi_phi_gio, so_ngay
 
     def __len__(self) -> int:
         """Trả về số quốc gia có đủ số liệu gánh nặng hợp lệ sau khi ghép."""
@@ -90,28 +164,48 @@ class BoPhanTichChiTra:
         bang_hop_le = self._bang_ghep.dropna(subset=["ngay_thu_nhap_100kg"])
         return int(bang_hop_le["countryiso3"].nunique())
 
+    def __contains__(self, khoa: object) -> bool:
+        """Kiểm tra mã ISO-3 hoặc nhóm thu nhập có tồn tại trong bảng đã ghép."""
+        if not isinstance(khoa, str) or len(self._bang_ghep) == 0:
+            return False
+        if "countryiso3" in self._bang_ghep.columns:
+            if (self._bang_ghep["countryiso3"] == khoa).any():
+                return True
+        if "nhom_thu_nhap" in self._bang_ghep.columns:
+            if (self._bang_ghep["nhom_thu_nhap"] == khoa).any():
+                return True
+            if khoa in BAN_DO_NHOM_THU_NHAP:
+                ten = BAN_DO_NHOM_THU_NHAP[khoa]
+                return bool((self._bang_ghep["nhom_thu_nhap"] == ten).any())
+        return False
+
+    def __repr__(self) -> str:
+        """Trả về biểu diễn ngắn gọn phục vụ gỡ lỗi và ghi nhật ký."""
+        return (
+            f"BoPhanTichChiTra(so_dong={len(self._bang_ghep)}, "
+            f"so_quoc_gia={len(self)})"
+        )
+
     def __getitem__(self, khoa: str) -> pd.DataFrame:
         """Lọc nhanh bảng đã ghép theo mã quốc gia ISO-3 hoặc nhóm thu nhập."""
         if len(self._bang_ghep) == 0:
             raise KeyError("Chưa có bảng dữ liệu sau khi ghép để truy vấn.")
-
-        ket_qua_quoc_gia = self._bang_ghep[self._bang_ghep["countryiso3"] == khoa]
-        if len(ket_qua_quoc_gia) > 0:
-            return ket_qua_quoc_gia.copy()
-
-        ket_qua_nhom = self._bang_ghep[self._bang_ghep["nhom_thu_nhap"] == khoa]
-        if len(ket_qua_nhom) > 0:
-            return ket_qua_nhom.copy()
-
+        ket_qua = self._bang_ghep[self._bang_ghep["countryiso3"] == khoa]
+        if len(ket_qua) > 0:
+            return ket_qua.copy()
+        ket_qua = self._bang_ghep[self._bang_ghep["nhom_thu_nhap"] == khoa]
+        if len(ket_qua) > 0:
+            return ket_qua.copy()
         if khoa in BAN_DO_NHOM_THU_NHAP:
             ten_day_du = BAN_DO_NHOM_THU_NHAP[khoa]
-            ket_qua_nhom = self._bang_ghep[
+            ket_qua = self._bang_ghep[
                 self._bang_ghep["nhom_thu_nhap"] == ten_day_du
             ]
-            if len(ket_qua_nhom) > 0:
-                return ket_qua_nhom.copy()
-
-        raise KeyError(f"Không tìm thấy mã quốc gia hoặc nhóm thu nhập: '{khoa}'")
+            if len(ket_qua) > 0:
+                return ket_qua.copy()
+        raise KeyError(
+            f"Không tìm thấy mã quốc gia hoặc nhóm thu nhập: '{khoa}'"
+        )
 
     def ghep_hai_nguon(
         self,
@@ -119,10 +213,12 @@ class BoPhanTichChiTra:
         bang_gni: pd.DataFrame,
         bang_quoc_gia: pd.DataFrame | None = None,
     ) -> pd.DataFrame:
-        """Ghép bảng giá WFP với bảng World Bank (dạng gộp 1 bảng hoặc tách 2 bảng)."""
+        """Ghép bảng giá WFP với bảng World Bank (dạng gộp 1 bảng hoặc tách 2)."""
         bang_gia_chuan = _chuan_hoa_bang_gia(bang_gia)
         bang_gni_chuan = _chuan_hoa_bang_gni(bang_gni)
-        bang_qg_nguon = bang_gni_chuan if bang_quoc_gia is None else bang_quoc_gia
+        bang_qg_nguon = (
+            bang_gni_chuan if bang_quoc_gia is None else bang_quoc_gia
+        )
 
         _kiem_tra_bang_va_cot(
             bang_gia_chuan, ["countryiso3", "year", "gia_usd_kg"], "bang_gia"
@@ -137,14 +233,33 @@ class BoPhanTichChiTra:
         )
 
         so_dong_trai = len(bang_gia_chuan)
-        bang_gni_duy_nhat = bang_gni_chuan.drop_duplicates(
-            subset=["countryiso3", "year"]
+        so_trung_gni = int(
+            bang_gni_chuan.duplicated(subset=["countryiso3", "year"]).sum()
         )
+        if so_trung_gni > 0:
+            nhat_ky.warning(
+                "Phát hiện %d dòng trùng khóa (countryiso3, year) trong bang_gni; "
+                "giữ bản ghi đầu tiên để tránh nhân bản dòng.",
+                so_trung_gni,
+            )
+        bang_gni_duy_nhat = bang_gni_chuan.drop_duplicates(
+            subset=["countryiso3", "year"], keep="first"
+        )
+
+        so_trung_qg = int(
+            bang_qg_nguon.duplicated(subset=["countryiso3"]).sum()
+        )
+        if so_trung_qg > 0:
+            nhat_ky.warning(
+                "Phát hiện %d dòng trùng mã countryiso3 trong bang_quoc_gia; "
+                "giữ bản ghi đầu tiên.",
+                so_trung_qg,
+            )
         bang_qg_duy_nhat = (
             bang_qg_nguon[
                 ["countryiso3", "ten_quoc_gia", "khu_vuc", "nhom_thu_nhap"]
             ]
-            .drop_duplicates(subset=["countryiso3"])
+            .drop_duplicates(subset=["countryiso3"], keep="first")
             .copy()
         )
         bang_qg_duy_nhat["nhom_thu_nhap"] = bang_qg_duy_nhat[
@@ -168,13 +283,32 @@ class BoPhanTichChiTra:
 
         if len(bang_ghep) != so_dong_trai:
             raise LoiDuLieuError(
-                f"Số dòng bị lệch sau ghép: trước={so_dong_trai}, sau={len(bang_ghep)}"
+                f"Số dòng bị lệch sau ghép: trước={so_dong_trai}, "
+                f"sau={len(bang_ghep)}"
             )
 
         so_khong_khop = int(bang_ghep["gni_usd_nam"].isna().sum())
         ty_le_khong_khop = (so_khong_khop / so_dong_trai) * 100.0
+        ma_thieu_gni = sorted(
+            bang_ghep.loc[bang_ghep["gni_usd_nam"].isna(), "countryiso3"]
+            .dropna()
+            .astype(str)
+            .unique()
+            .tolist()
+        )
+        self._bao_cao_khop = {
+            "so_dong_trai": so_dong_trai,
+            "so_dong_phai_gni": len(bang_gni_duy_nhat),
+            "so_dong_sau_ghep": len(bang_ghep),
+            "so_trung_gni_da_loc": so_trung_gni,
+            "so_trung_qg_da_loc": so_trung_qg,
+            "so_dong_khong_khop_gni": so_khong_khop,
+            "ty_le_khong_khop_pct": round(ty_le_khong_khop, 2),
+            "ma_iso3_thieu_gni": ma_thieu_gni,
+        }
         nhat_ky.info(
-            "Ghép bảng xong: trái=%d, phải_gni=%d, sau_ghép=%d, không_khớp=%d (%.2f%%)",
+            "Ghép bảng xong: trái=%d, phải_gni=%d, sau_ghép=%d, "
+            "không_khớp=%d (%.2f%%)",
             so_dong_trai,
             len(bang_gni_duy_nhat),
             len(bang_ghep),
@@ -184,85 +318,104 @@ class BoPhanTichChiTra:
 
         mang_gia = pd.to_numeric(
             bang_ghep["gia_usd_kg"], errors="coerce"
-        ).to_numpy(dtype=float)
+        ).to_numpy(dtype=np.float64)
         mang_gni = pd.to_numeric(
             bang_ghep["gni_usd_nam"], errors="coerce"
-        ).to_numpy(dtype=float)
-        dieu_kien_hop_le = (
-            (mang_gia > 0)
-            & (mang_gni > 0)
-            & np.isfinite(mang_gni)
-            & np.isfinite(mang_gia)
+        ).to_numpy(dtype=np.float64)
+        khoi_luong = float(_lay_cau_hinh(self.cau_hinh, "khoi_luong_gio_hang_kg"))
+        so_ngay_nam = float(_lay_cau_hinh(self.cau_hinh, "so_ngay_trong_nam"))
+
+        gni_ngay, _, mang_ngay = self.tinh_so_ngay_thu_nhap(
+            mang_gia,
+            mang_gni,
+            khoi_luong_kg=khoi_luong,
+            so_ngay_nam=so_ngay_nam,
         )
-        with np.errstate(divide="ignore", invalid="ignore"):
-            mang_ngay_thu_nhap = np.where(
-                dieu_kien_hop_le,
-                (100.0 * mang_gia) / (mang_gni / 365.0),
-                np.nan,
-            )
-        bang_ghep["ngay_thu_nhap_100kg"] = mang_ngay_thu_nhap
+        bang_ghep["gni_ngay_usd"] = gni_ngay
+        bang_ghep["ngay_thu_nhap_100kg"] = mang_ngay
 
         self._bang_ghep = bang_ghep
         return bang_ghep.copy()
 
-    def tong_hop(self, bang_du_lieu: pd.DataFrame, theo: list[str]) -> pd.DataFrame:
-        """Tổng hợp thống kê mô tả (trung vị, Q1, Q3, độ lệch chuẩn, số quan sát)."""
-        cot_can_kiem_tra = ["gia_usd_kg", "ngay_thu_nhap_100kg"]
-        for ten_cot in theo:
-            cot_can_kiem_tra.append(ten_cot)
-        _kiem_tra_bang_va_cot(bang_du_lieu, cot_can_kiem_tra, "bang_du_lieu")
+    def kiem_toan_khop_nguon(self) -> dict[str, Any]:
+        """Trả về báo cáo kiểm toán mã ISO-3 và số dòng trùng đã xử lý."""
+        return self.bao_cao_khop
 
-        def tinh_q1(chuoi: pd.Series) -> float:
-            return float(chuoi.quantile(0.25))
+    def tong_hop(
+        self,
+        bang_du_lieu: pd.DataFrame,
+        theo: list[str],
+    ) -> pd.DataFrame:
+        """Tổng hợp thống kê mô tả vector hóa (trung vị, Q1, Q3, IQR, độ lệch)."""
+        cot_kiem_tra = ["gia_usd_kg", "ngay_thu_nhap_100kg"] + list(theo)
+        _kiem_tra_bang_va_cot(bang_du_lieu, cot_kiem_tra, "bang_du_lieu")
 
-        def tinh_q3(chuoi: pd.Series) -> float:
-            return float(chuoi.quantile(0.75))
-
-        bang_ket_qua = (
-            bang_du_lieu.groupby(theo, dropna=False)
-            .agg(
-                so_quan_sat=("gia_usd_kg", "count"),
-                gia_trung_vi=("gia_usd_kg", "median"),
-                ngay_thu_nhap_trung_vi=("ngay_thu_nhap_100kg", "median"),
-                ngay_thu_nhap_q1=("ngay_thu_nhap_100kg", tinh_q1),
-                ngay_thu_nhap_q3=("ngay_thu_nhap_100kg", tinh_q3),
-                ngay_thu_nhap_do_lech=("ngay_thu_nhap_100kg", "std"),
-            )
-            .reset_index()
+        nhom = bang_du_lieu.groupby(theo, dropna=False)
+        bang_ket_qua = nhom.agg(
+            so_quan_sat=("gia_usd_kg", "count"),
+            gia_trung_vi=("gia_usd_kg", "median"),
+            ngay_thu_nhap_trung_vi=("ngay_thu_nhap_100kg", "median"),
+            ngay_thu_nhap_do_lech=("ngay_thu_nhap_100kg", "std"),
         )
-        return bang_ket_qua
+        q1 = nhom["ngay_thu_nhap_100kg"].quantile(0.25)
+        q3 = nhom["ngay_thu_nhap_100kg"].quantile(0.75)
+        bang_ket_qua["ngay_thu_nhap_q1"] = q1
+        bang_ket_qua["ngay_thu_nhap_q3"] = q3
+        bang_ket_qua["ngay_thu_nhap_iqr"] = (q3 - q1).fillna(0.0)
 
-    def tinh_chi_so_cat_ngang(self, bang_ghep: pd.DataFrame) -> dict:
+        thu_tu_cot = [
+            "so_quan_sat",
+            "gia_trung_vi",
+            "ngay_thu_nhap_trung_vi",
+            "ngay_thu_nhap_q1",
+            "ngay_thu_nhap_q3",
+            "ngay_thu_nhap_do_lech",
+            "ngay_thu_nhap_iqr",
+        ]
+        return bang_ket_qua[thu_tu_cot].reset_index()
+
+    def tinh_chi_so_cat_ngang(self, bang_ghep: pd.DataFrame) -> dict[str, Any]:
         """Tính chỉ số gánh nặng theo nhóm thu nhập và tương quan mô tả GNI."""
         _kiem_tra_bang_va_cot(
             bang_ghep,
             ["countryiso3", "gni_usd_nam", "nhom_thu_nhap", "ngay_thu_nhap_100kg"],
             "bang_ghep",
         )
-
-        bang_hop_le = bang_ghep.dropna(subset=["ngay_thu_nhap_100kg", "nhom_thu_nhap"])
+        bang_hop_le = bang_ghep.dropna(
+            subset=["ngay_thu_nhap_100kg", "nhom_thu_nhap"]
+        )
         if len(bang_hop_le) == 0:
-            raise LoiDuLieuError("Không có bản ghi hợp lệ để tính chỉ số cắt ngang.")
+            raise LoiDuLieuError(
+                "Không có bản ghi hợp lệ để tính chỉ số cắt ngang."
+            )
 
         trung_vi_theo_nhom = bang_hop_le.groupby("nhom_thu_nhap")[
             "ngay_thu_nhap_100kg"
         ].median()
+        chi_tiet_nhom = {
+            str(ten_nhom): _lam_tron_an_toan(gia_tri, 2)
+            for ten_nhom, gia_tri in trung_vi_theo_nhom.items()
+        }
 
-        chi_tiet_nhom = {}
-        for ten_nhom, gia_tri in trung_vi_theo_nhom.items():
-            chi_tiet_nhom[str(ten_nhom)] = round(float(gia_tri), 2)
-
+        nhom_thap = str(_lay_cau_hinh(self.cau_hinh, "nhom_thu_nhap_thap"))
+        nhom_cao = str(
+            _lay_cau_hinh(self.cau_hinh, "nhom_thu_nhap_trung_binh_cao")
+        )
         ngay_thap = float(
             trung_vi_theo_nhom.get(
-                "Low income", trung_vi_theo_nhom.get("LIC", np.nan)
+                nhom_thap, trung_vi_theo_nhom.get("LIC", np.nan)
             )
         )
         ngay_tb_cao = float(
             trung_vi_theo_nhom.get(
-                "Upper middle income", trung_vi_theo_nhom.get("UMC", np.nan)
+                nhom_cao, trung_vi_theo_nhom.get("UMC", np.nan)
             )
         )
-        if np.isfinite(ngay_thap) and np.isfinite(ngay_tb_cao) and ngay_tb_cao > 0:
+        if (
+            np.isfinite(ngay_thap)
+            and np.isfinite(ngay_tb_cao)
+            and ngay_tb_cao > 0
+        ):
             ty_so_chenh_lech = round(ngay_thap / ngay_tb_cao, 2)
         else:
             ty_so_chenh_lech = None
@@ -275,13 +428,16 @@ class BoPhanTichChiTra:
             )
             .dropna()
         )
+        tuong_quan = None
         if len(bang_cap_qg) >= 2:
-            tuong_quan = round(
-                float(bang_cap_qg["gni_trung_vi"].corr(bang_cap_qg["ngay_trung_vi"])),
-                4,
-            )
-        else:
-            tuong_quan = None
+            if (
+                bang_cap_qg["gni_trung_vi"].nunique() >= 2
+                and bang_cap_qg["ngay_trung_vi"].nunique() >= 2
+            ):
+                gia_tri_corr = bang_cap_qg["gni_trung_vi"].corr(
+                    bang_cap_qg["ngay_trung_vi"]
+                )
+                tuong_quan = _lam_tron_an_toan(gia_tri_corr, 4)
 
         return {
             "so_quoc_gia_hop_le": int(bang_hop_le["countryiso3"].nunique()),
@@ -299,8 +455,8 @@ class BoPhanTichChiTra:
         bang_hop_le = bang_ghep.dropna(subset=["nhom_thu_nhap"])
         bang_b2 = self.tong_hop(bang_hop_le, theo=["nhom_thu_nhap"])
 
-        thu_muc_bang = thu_muc_ket_qua / "bang"
+        thu_muc_bang = Path(thu_muc_ket_qua) / "bang"
         thu_muc_bang.mkdir(parents=True, exist_ok=True)
         duong_dan_luu = thu_muc_bang / "b2_ganh_nang_theo_nhom_thu_nhap.csv"
-        bang_b2.to_csv(duong_dan_luu, index=False)
+        bang_b2.to_csv(duong_dan_luu, index=False, encoding="utf-8")
         return duong_dan_luu
