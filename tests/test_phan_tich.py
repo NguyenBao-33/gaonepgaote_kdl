@@ -271,3 +271,54 @@ def test_xuat_day_du_bang_tom_tat_json_va_vo_mong(tmp_path: Path) -> None:
         "phien_ban_python", "thoi_gian_chay_giay",
     }
     assert khoa_bat_buoc.issubset(data.keys())
+
+
+def test_bat_bien_ty_le_scale_invariance() -> None:
+    """Nhân đồng thời giá và GNI cùng hệ số -> số ngày thu nhập không đổi."""
+    import numpy as np
+
+    gia = np.array([0.8, 1.5, 2.4])
+    gni = np.array([500.0, 3500.0, 9200.0])
+    _, _, kq_goc = BoPhanTichChiTra.tinh_so_ngay_thu_nhap(gia, gni)
+    _, _, kq_nhan = BoPhanTichChiTra.tinh_so_ngay_thu_nhap(gia * 2.5, gni * 2.5)
+    assert np.allclose(kq_goc, kq_nhan)
+
+
+def test_don_dieu_tuyen_tinh_theo_gia() -> None:
+    """Tăng giá k lần khi GNI cố định -> số ngày thu nhập tăng đúng k lần."""
+    import numpy as np
+
+    gia = np.array([0.5, 1.2, 2.0])
+    gni = np.array([600.0, 4000.0, 8000.0])
+    _, _, kq_goc = BoPhanTichChiTra.tinh_so_ngay_thu_nhap(gia, gni)
+    _, _, kq_tang = BoPhanTichChiTra.tinh_so_ngay_thu_nhap(gia * 3.0, gni)
+    assert np.allclose(kq_tang, kq_goc * 3.0)
+
+
+def test_bien_gia_hoac_gni_khong_duong_hoac_nan() -> None:
+    """GNI <= 0, giá <= 0 hoặc NaN phải trả về NaN, không chia cho 0."""
+    import numpy as np
+
+    gia = np.array([1.0, 1.0, 1.0, -0.5, 0.0])
+    gni = np.array([0.0, -365.0, np.nan, 1000.0, 1000.0])
+    _, _, kq = BoPhanTichChiTra.tinh_so_ngay_thu_nhap(gia, gni)
+    assert np.isnan(kq).all()
+
+
+def test_tuong_duong_iqr_vector_hoa() -> None:
+    """IQR vector hóa của tong_hop phải khớp tuyệt đối np.nanpercentile."""
+    import numpy as np
+
+    bang_gia, bang_gni, bang_quoc_gia = tao_bo_du_lieu_mau()
+    bo_pt = BoPhanTichChiTra(cau_hinh={})
+    bang_ghep = bo_pt.ghep_hai_nguon(bang_gia, bang_gni, bang_quoc_gia)
+
+    kq_moi = bo_pt.tong_hop(bang_ghep, theo=["nhom_thu_nhap"]).sort_values(
+        "nhom_thu_nhap"
+    )
+    iqr_cu = (
+        bang_ghep.groupby("nhom_thu_nhap")["ngay_thu_nhap_100kg"]
+        .agg(lambda s: float(np.nanpercentile(s, 75) - np.nanpercentile(s, 25)))
+        .sort_index()
+    )
+    assert np.allclose(kq_moi["ngay_thu_nhap_iqr"].to_numpy(), iqr_cu.to_numpy())
