@@ -760,3 +760,99 @@ def tinh_gio_dinh_duong(
             "so_ngay_thu_nhap_gio_dinh_duong", ascending=False, na_position="last"
         ).reset_index(drop=True)
     return ket_qua
+
+
+def phan_tich_do_nhay(
+    bang_ghep: pd.DataFrame,
+    cau_hinh: object | None = None,
+) -> tuple[pd.DataFrame, pd.DataFrame | None]:
+    """Kiểm chứng độ vững của tỷ số chênh lệch khi đổi giỏ 100 kg và priceflag."""
+    _kiem_tra_bang_va_cot(
+        bang_ghep,
+        ["nhom_thu_nhap", "gia_usd_kg", "gni_usd_nam", "ngay_thu_nhap_100kg"],
+        "bang_ghep",
+    )
+    nhom_thap = str(_lay_cau_hinh(cau_hinh, "nhom_thu_nhap_thap"))
+    nhom_cao = str(_lay_cau_hinh(cau_hinh, "nhom_thu_nhap_trung_binh_cao"))
+    bang = _dam_bao_gni_ngay(bang_ghep)
+
+    kich_ban: dict[str, dict[str, tuple[list[str], float]] | None] = {
+        "1. Giỏ chuẩn (Trung vị các mặt hàng)": None,
+        "2. Giỏ cân bằng dinh dưỡng (60/20/10/10)": _lay_cau_hinh(
+            cau_hinh, "trong_so_gio_100kg"
+        ),
+        "3. Giỏ sinh tồn thuần tinh bột (85/15)": {
+            "Ngu_coc": (["Rice", "Wheat", "Wheat flour", "Maize", "Bread"], 85.0),
+            "Dau_an": (["Oil"], 15.0),
+        },
+    }
+
+    dong_gio: list[dict[str, Any]] = []
+    for ten_kb, trong_so in kich_ban.items():
+        if trong_so is None:
+            tv = bang.groupby("nhom_thu_nhap")["ngay_thu_nhap_100kg"].median()
+            thap = float(tv.get(nhom_thap, np.nan))
+            cao = float(tv.get(nhom_cao, np.nan))
+        elif "mat_hang" in bang.columns:
+            bang_gio = tinh_gio_dinh_duong(
+                bang, cau_hinh=cau_hinh, trong_so_gio=trong_so
+            )
+            tra_cuu = bang_gio.set_index("nhom_thu_nhap")[
+                "so_ngay_thu_nhap_gio_dinh_duong"
+            ]
+            thap = float(tra_cuu.get(nhom_thap, np.nan))
+            cao = float(tra_cuu.get(nhom_cao, np.nan))
+        else:
+            thap, cao = np.nan, np.nan
+
+        ty_so = (
+            thap / cao
+            if np.isfinite(thap) and np.isfinite(cao) and cao > 0
+            else np.nan
+        )
+        dong_gio.append(
+            {
+                "kich_ban": ten_kb,
+                "thu_nhap_thap_ngay": _lam_tron_an_toan(thap, 2),
+                "thu_nhap_tb_cao_ngay": _lam_tron_an_toan(cao, 2),
+                "chenh_lech_lan": _lam_tron_an_toan(ty_so, 2),
+            }
+        )
+    bang_kq_gio = pd.DataFrame(dong_gio)
+
+    bang_kq_flag: pd.DataFrame | None = None
+    if "priceflag" in bang.columns:
+        dong_flag: list[dict[str, Any]] = []
+        for nhan, tap in [
+            ("Toàn bộ bản ghi", bang),
+            ("Chỉ dữ liệu thực đo (actual)", bang[bang["priceflag"] == "actual"]),
+        ]:
+            m_t = (
+                tap[tap["nhom_thu_nhap"] == nhom_thap]["ngay_thu_nhap_100kg"]
+                .dropna()
+                .to_numpy(dtype=np.float64)
+            )
+            m_c = (
+                tap[tap["nhom_thu_nhap"] == nhom_cao]["ngay_thu_nhap_100kg"]
+                .dropna()
+                .to_numpy(dtype=np.float64)
+            )
+            thap = float(np.median(m_t)) if m_t.size > 0 else np.nan
+            cao = float(np.median(m_c)) if m_c.size > 0 else np.nan
+            ty_so = (
+                thap / cao
+                if np.isfinite(thap) and np.isfinite(cao) and cao > 0
+                else np.nan
+            )
+            dong_flag.append(
+                {
+                    "tap_du_lieu": nhan,
+                    "so_dong": len(tap),
+                    "thu_nhap_thap_ngay": _lam_tron_an_toan(thap, 2),
+                    "thu_nhap_tb_cao_ngay": _lam_tron_an_toan(cao, 2),
+                    "chenh_lech_lan": _lam_tron_an_toan(ty_so, 2),
+                }
+            )
+        bang_kq_flag = pd.DataFrame(dong_flag)
+
+    return bang_kq_gio, bang_kq_flag
