@@ -604,3 +604,80 @@ def phan_tich_cung_nhac_gia(
             "iqr_so_ngay", ascending=False, na_position="last"
         ).reset_index(drop=True)
     return ket_qua
+
+
+def phan_ra_hieu_ung_kep(
+    bang_ghep: pd.DataFrame,
+    cau_hinh: object | None = None,
+) -> pd.DataFrame:
+    """Tách biến động giá và GNI theo từng quốc gia với 6 kịch bản kinh tế."""
+    _kiem_tra_bang_va_cot(
+        bang_ghep,
+        ["countryiso3", "year", "gia_usd_kg", "gni_usd_nam", "ngay_thu_nhap_100kg"],
+        "bang_ghep",
+    )
+    dau_ky = _lay_cau_hinh(cau_hinh, "giai_doan_dau_ky")
+    cuoi_ky = _lay_cau_hinh(cau_hinh, "giai_doan_cuoi_ky")
+
+    cot_nhom = ["countryiso3"]
+    if "ten_quoc_gia" in bang_ghep.columns:
+        cot_nhom.append("ten_quoc_gia")
+    if "nhom_thu_nhap" in bang_ghep.columns:
+        cot_nhom.append("nhom_thu_nhap")
+
+    bang_loc = bang_ghep.copy()
+    bang_loc["_nam"] = pd.to_numeric(bang_loc["year"], errors="coerce")
+
+    cac_dong: list[dict[str, Any]] = []
+    for khoa, bang_q in bang_loc.groupby(cot_nhom, dropna=False):
+        dau = bang_q[bang_q["_nam"].isin(dau_ky)]
+        cuoi = bang_q[bang_q["_nam"].isin(cuoi_ky)]
+        if dau.empty or cuoi.empty:
+            continue
+
+        p0 = float(dau["gia_usd_kg"].median())
+        p1 = float(cuoi["gia_usd_kg"].median())
+        g0 = float(dau["gni_usd_nam"].median())
+        g1 = float(cuoi["gni_usd_nam"].median())
+        d0 = float(dau["ngay_thu_nhap_100kg"].median())
+        d1 = float(cuoi["ngay_thu_nhap_100kg"].median())
+
+        if not all(np.isfinite([p0, p1, g0, g1, d0, d1])) or p0 <= 0 or g0 <= 0:
+            continue
+
+        pct_gia = (p1 - p0) / p0 * 100.0
+        pct_gni = (g1 - g0) / g0 * 100.0
+        chenh_ngay = d1 - d0
+
+        if pct_gia > 0 and pct_gni < 0:
+            kich_ban = "Tác động kép (Giá tăng + GNI giảm)"
+        elif chenh_ngay > 0 and pct_gia > 0 and pct_gni >= 0:
+            kich_ban = "Lạm phát vượt thu nhập (Giá tăng nhanh hơn GNI)"
+        elif chenh_ngay > 0 and pct_gia <= 0 and pct_gni < 0:
+            kich_ban = "Suy giảm thu nhập (GNI giảm mạnh hơn giá)"
+        elif chenh_ngay <= 0 and pct_gia > 0 and pct_gni > 0:
+            kich_ban = "Thu nhập bù đắp tốt (GNI tăng nhanh hơn giá)"
+        elif chenh_ngay <= 0 and pct_gia <= 0 and pct_gni >= 0:
+            kich_ban = "Áp lực giảm rõ rệt (Giá giảm/ổn định & GNI không giảm)"
+        else:
+            kich_ban = "Giảm giá mạnh hơn đà giảm GNI"
+
+        if not isinstance(khoa, tuple):
+            khoa = (khoa,)
+        dong = dict(zip(cot_nhom, khoa))
+        dong.update(
+            {
+                "bien_dong_gia_pct": round(pct_gia, 2),
+                "bien_dong_gni_pct": round(pct_gni, 2),
+                "chenh_lech_ngay": round(chenh_ngay, 2),
+                "phan_loai_nguyen_nhan": kich_ban,
+            }
+        )
+        cac_dong.append(dong)
+
+    ket_qua = pd.DataFrame(cac_dong)
+    if not ket_qua.empty:
+        ket_qua = ket_qua.sort_values(
+            "chenh_lech_ngay", ascending=False
+        ).reset_index(drop=True)
+    return ket_qua
