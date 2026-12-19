@@ -130,3 +130,21 @@ def test_lam_sach_doi_lit_va_pound_sang_kg():
                     unit=["5 L", "L", "100 Pounds"], usdprice=["4.6", "1.03", "45.359237"])
     sau = bo_lam_sach().lam_sach(bang)
     np.testing.assert_allclose(sau["usdprice_kg"].to_numpy(), [1.0, 1.0, 1.0])
+
+@pytest.mark.parametrize("ten, ky_vong", [
+    ("Rice (imported)", "Rice"),
+    ("Rice (paddy)", "Rice (paddy)"),
+    ("Rice (ordinary, unmilled)", "Rice (ordinary, unmilled)"),
+    ("Maize (white)", "Maize"),
+    ("Maize flour", "Maize flour"),
+    ("Maize meal (local)", "Maize meal (local)"),
+    ("Beans (niebe, white)", "Beans"),
+    ("Beans (green, fresh)", "Beans (green, fresh)"),
+    ("Beans leaves", "Beans leaves"),
+    ("Sorghum flour", "Sorghum flour"),
+    ("Wheat flour (local)", "Wheat flour"),
+    ("Wheat (white)", "Wheat"),
+])
+def test_lam_sach_gop_ten_mat_hang(ten, ky_vong):
+    sau = bo_lam_sach().lam_sach(lam_bang(commodity=[ten]))
+    assert sau["commodity"].iloc[0] == ky_vong
