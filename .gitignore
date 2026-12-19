@@ -1,11 +1,22 @@
 # Moi truong ao & cache Python
 .venv/
+venv/
+env/
 __pycache__/
 *.py[cod]
+*$py.class
 .pytest_cache/
 .ipynb_checkpoints/
+*.egg-info/
 
-# Du lieu & ket qua sinh ra o thu muc goc (van giu tests/data/)
-/data/
+# Du lieu sinh ra tu ma & ket qua o thu muc goc (giu lai data/raw/ va tests/data/)
+/data/interim/
+/data/processed/
 /ket_qua/
 *.log
+
+# Tep he thong & trinh soan thao
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
