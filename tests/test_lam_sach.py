@@ -24,7 +24,8 @@ import json
 
 from src.gia_luong_thuc.cau_hinh import CauHinhDuAn
 from src.gia_luong_thuc.lam_sach import (TEP_CAU_HINH, BoLamSachGiaLuongThuc, lam_sach,
-                                         lam_sach_world_bank, thong_ke_lam_sach)
+                                         lam_sach_world_bank, luu_du_lieu_sach,
+                                         thong_ke_lam_sach)
 from src.gia_luong_thuc.lop_co_so import LoiDuLieuError, ThieuCotError
 
 TEP_MAU = Path(__file__).parent / "data" / "wfp_mau.csv"
@@ -285,3 +286,14 @@ def test_lam_sach_world_bank_bang_rong(ba_bang):
     quoc_gia, gni, gdp = ba_bang
     with pytest.raises(LoiDuLieuError):
         lam_sach_world_bank(quoc_gia, gni.iloc[0:0], gdp)
+
+def test_luu_du_lieu_sach_ghi_du_dong(ba_bang, tmp_path):
+    sau = lam_sach_world_bank(*ba_bang)
+    duong_dan = luu_du_lieu_sach(sau, "wb.csv", tmp_path / "processed")
+    assert duong_dan.exists()
+    assert len(pd.read_csv(duong_dan)) == len(sau)
+
+
+def test_luu_du_lieu_sach_bang_rong(tmp_path):
+    with pytest.raises(LoiDuLieuError):
+        luu_du_lieu_sach(pd.DataFrame(), "rong.csv", tmp_path)
