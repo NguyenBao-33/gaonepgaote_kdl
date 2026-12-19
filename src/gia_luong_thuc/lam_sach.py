@@ -216,6 +216,16 @@ class BoLamSachGiaLuongThuc:
         nhat_ky.info("Loc loai gia: loai %d dong", int((~giu).sum()))
         return bang[giu]
 
+    def _loai_trung(self, bang: pd.DataFrame) -> tuple[pd.DataFrame, int]:
+        """Loai ban ghi trung khoa nghiep vu, uu tien dong co priceflag dung truoc."""
+        thu_tu = {c: i for i, c in enumerate(self.tham_so["thu_tu_priceflag"])}
+        uu_tien = (bang[self.tham_so["cot"]["co_gia"]].map(thu_tu)
+                   .astype("float64").fillna(len(thu_tu)).to_numpy())
+        da_sap = bang.iloc[np.argsort(uu_tien, kind="stable")]
+        trung = da_sap.duplicated(subset=self.tham_so["khoa_nghiep_vu"], keep="first")
+        nhat_ky.info("Loai ban ghi trung: %d dong", int(trung.sum()))
+        return da_sap[~trung].sort_index(), int(trung.sum())
+
     def _quy_doi_don_vi(self, bang: pd.DataFrame) -> pd.DataFrame:
         """Tinh he so kg tung dong, bo dong khong quy doi duoc, them gia USD/kg va year."""
         tham_so = self.tham_so
@@ -254,6 +264,7 @@ class BoLamSachGiaLuongThuc:
         bang, gia_khong_duong = self._loai_dong_khong_dung_duoc(bang)
         bang, chuan_hoa = self._chuan_hoa_danh_muc(bang)
         bang = self._loc_loai_gia(bang)
+        bang, trung = self._loai_trung(bang)
         bang = self._quy_doi_don_vi(bang)
         if bang.empty:
             raise LoiDuLieuError("Khong con dong nao sau khi lam sach")
