@@ -1,0 +1,25 @@
+date,countryiso3,admin1,admin2,market,market_id,latitude,longitude,category,commodity,commodity_id,unit,priceflag,pricetype,currency,price,usdprice
+2020-01-15,AFG,Kabul,Kabul,Kabul,1,34.5,69.2,cereals and tubers,Rice (high quality),10,KG,actual,Retail,AFN,60,0.80
+2020-01-15,AFG,Kabul,Kabul,Kabul,1,34.5,69.2,cereals and tubers,Rice (low quality),11,KG,actual,Retail,AFN,45,0.60
+2020-01-15,AFG,Kabul,Kabul,Kabul,1,34.5,69.2,cereals and tubers,Wheat flour,12,50 KG,actual,Retail,AFN,2000,26.00
+2020-01-15,AFG,Kabul,Kabul,Kabul,1,34.5,69.2,oils and fats,Oil (vegetable),13,L,actual,Retail,AFN,100,1.30
+2020-01-15,AFG,Kabul,Kabul,Kabul,1,34.5,69.2,cereals and tubers,Maize (white),14,500 G,actual,Retail,AFN,20,0.25
+2020-01-15,AFG,Kabul,Kabul,Kabul,1,34.5,69.2,pulses and nuts,Beans (dry),15,100 KG,actual,Retail,AFN,8000,104.00
+2020-01-15,AFG,Kabul,Kabul,Kabul,1,34.5,69.2,cereals and tubers,Rice (high quality),10,KG,aggregate,Retail,AFN,64,0.85
+2020-02-15,AFG,Kabul,Kabul,Kabul,1,34.5,69.2,cereals and tubers,Rice (high quality),10,KG,aggregate,Retail,AFN,63,0.90
+2020-02-15,AFG,Kabul,Kabul,Kabul,1,34.5,69.2,cereals and tubers,Rice (high quality),10,KG,actual,Retail,AFN,62,0.82
+2020-02-15,AFG,Kabul,Kabul,Kabul,1,34.5,69.2,cereals and tubers,Wheat flour,12,50 KG,actual,Retail,AFN,2100,27.00
+2020-02-15,AFG,Kabul,Kabul,Kabul,1,34.5,69.2,cereals and tubers,Wheat flour,12,50 KG,actual,Retail,AFN,2100,27.00
+2020-02-15,AFG,,,Herat,2,34.3,62.2,cereals and tubers,Rice (high quality),10,KG,actual,Retail,AFN,66,0.86
+2020-02-15,AFG,Kabul,Kabul,Kabul,1,34.5,69.2,cereals and tubers,Maize (white),14,500 G,actual,Retail,AFN,22,
+2020-02-15,AFG,Kandahar,Kandahar,Kandahar,3,,,cereals and tubers,Sorghum (red),16,KG,actual,Retail,AFN,30,0.40
+2020-03-15,AFG,Kabul,Kabul,Kabul,1,34.5,69.2,pulses and nuts,Beans (dry),15,100 KG,actual,Retail,AFN,8100,-1
+15/03/2020,AFG,Kabul,Kabul,Kabul,1,34.5,69.2,cereals and tubers,Rice (high quality),10,KG,actual,Retail,AFN,61,0.81
+2020-03-15,AFG,Kabul,Kabul,Kabul,1,34.5,69.2,cereals and tubers,Rice (high quality),10,KG,actual,Retail,AFN,1.5k,0.83
+2020-03-15,AFG,Kabul,Kabul,Kabul,1,34.5,69.2,cereals and tubers,Wheat flour,12,50 KG,actual,Retail,AFN,2200,abc
+2020-03-15,AFG,Kandahar,Kandahar,Kandahar,3,unknown,65.7,cereals and tubers,Sorghum (red),16,KG,actual,Retail,AFN,31,0.41
+2020-03-15,AFG,Kabul,Kabul,Kabul,1,34.5,69.2,cereals and tubers,Rice (low quality),11, kg ,  Actual ,retail,AFN,46,0.61
+2020-01-15,AFG,Kabul,Kabul,Kabul,1,34.5,69.2,cereals and tubers,Rice (high quality),10,KG,actual,Wholesale,AFN,50,0.70
+2020-01-15,AFG,Kabul,Kabul,Kabul,1,34.5,69.2,miscellaneous food,Eggs,17,Dozen,actual,Retail,AFN,120,1.50
+2020-01-15,AFG,Kabul,Kabul,Kabul,1,34.5,69.2,non-food,Fuel (diesel),18,L,actual,Retail,AFN,50,0.65
+2020-01-15,WLD,Kabul,Kabul,Kabul,1,34.5,69.2,cereals and tubers,Rice (high quality),10,KG,actual,Retail,AFN,62,0.80
