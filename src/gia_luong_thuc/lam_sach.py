@@ -3,6 +3,7 @@ import logging
 from pathlib import Path
 from typing import Any
 import pandas as pd
+import numpy as np
 
 from .cau_hinh import CauHinhDuAn
 from .lop_co_so import LoiDuLieuError, ThieuCotError
@@ -87,6 +88,80 @@ class BoLamSachGiaLuongThuc:
             if bang[ten].isna().all():
                 raise LoiDuLieuError(f"Cot '{ten}' toan gia tri thieu")
         return bang
+
+    def _loc_ma_tong_hop(self, bang: pd.DataFrame) -> pd.DataFrame:
+        """Bo dong co ma quoc gia la nhom tong hop khu vuc."""
+        cot = self.tham_so["cot"]["quoc_gia"]
+        giu = ~bang[cot].isin(self.tham_so["ma_tong_hop"])
+        nhat_ky.info("Loc ma tong hop: loai %d dong", int((~giu).sum()))
+        return bang[giu]
+
+    def _loc_ngoai_pham_vi(self, bang: pd.DataFrame) -> pd.DataFrame:
+        """Bo nhom hang khong phai luong thuc."""
+        cot_nhom = self.tham_so["cot"]["nhom"]
+        giu = ~bang[cot_nhom].str.lower().isin(self.tham_so["nhom_loai"])
+        nhat_ky.info("Bo nhom hang ngoai pham vi: %d dong", int((~giu).sum()))
+        return bang[giu]
+
+    def _dem_o_thieu(self, bang: pd.DataFrame) -> int:
+        """Dem o thieu o cac cot cau hinh chi dinh (truoc khi ep kieu)."""
+        cot = [c for c in self.tham_so["cot_thieu"] if c in bang.columns]
+        return int(bang[cot].isna().sum().sum())
+
+    def _ep_kieu(self, bang: pd.DataFrame) -> tuple[pd.DataFrame, int]:
+        """Ep cot ngay va cot so ve dung kieu; dem o khong ep duoc."""
+        bang = bang.copy()
+        tham_so = self.tham_so
+        sai = 0
+        cot_ngay = tham_so["cot"]["ngay"]
+        goc = bang[cot_ngay]
+        if pd.api.types.is_datetime64_any_dtype(goc):
+            moi = goc
+        else:
+            moi = pd.to_datetime(goc, format=tham_so["dinh_dang_ngay"], errors="coerce")
+        sai += int((goc.notna() & moi.isna()).sum())
+        bang[cot_ngay] = moi
+        for ten in tham_so["cot_so"]:
+            if ten not in bang.columns:
+                continue
+            goc = bang[ten]
+            if pd.api.types.is_numeric_dtype(goc):
+                moi = goc.astype("float64")
+            else:
+                dang_obj = goc.astype("object").where(goc.notna(), np.nan)
+                moi = pd.to_numeric(dang_obj, errors="coerce").astype("float64")
+            sai += int((goc.notna() & moi.isna()).sum())
+            bang[ten] = moi
+        return bang, sai
+
+    def _loai_dong_khong_dung_duoc(self, bang: pd.DataFrame) -> tuple[pd.DataFrame, int]:
+        """Bo dong khong co ngay hoac gia USD hop le; dien nhan cho dia danh thieu."""
+        cot = self.tham_so["cot"]
+        gia = bang[cot["gia_usd"]]
+        khong_duong = int((gia <= 0).sum())
+        hop_le = bang[cot["ngay"]].notna() & gia.notna() & (gia > 0)
+        nhat_ky.info("Bo dong thieu ngay hoac gia USD khong hop le: %d dong",
+                     int((~hop_le).sum()))
+        bang = bang[hop_le].copy()
+        for ten in self.tham_so["cot_dia_danh"]:
+            if ten in bang.columns:
+                bang[ten] = bang[ten].fillna(self.tham_so["nhan_khong_ro"])
+        return bang, khong_duong
+
+    def _chay(self, df: pd.DataFrame) -> pd.DataFrame:
+        """Chay chuoi buoc lam sach va tra ve bang sach."""
+        self._kiem_tra_dau_vao(df)
+        nhat_ky.info("Bat dau lam sach %r: %d dong vao", self, len(df))
+        bang = self._chuan_bi(df)
+        bang = self._loc_ma_tong_hop(bang)
+        bang = self._loc_ngoai_pham_vi(bang)
+        thieu = self._dem_o_thieu(bang)
+        bang, kieu_sai = self._ep_kieu(bang)
+        bang, gia_khong_duong = self._loai_dong_khong_dung_duoc(bang)
+        if bang.empty:
+            raise LoiDuLieuError("Khong con dong nao sau khi lam sach")
+        nhat_ky.info("Lam sach xong: %d dong vao, %d dong ra", len(df), len(bang))
+        return bang.reset_index(drop=True)
 
 
 def lam_sach(df: pd.DataFrame) -> pd.DataFrame:
