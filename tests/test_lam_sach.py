@@ -91,3 +91,15 @@ def test_lam_sach_cau_hinh_thieu_khoi(tmp_path):
     tep.write_text("du_lieu: {}\nworld_bank: {}\n", encoding="utf-8")
     with pytest.raises(LoiDuLieuError):
         BoLamSachGiaLuongThuc(CauHinhDuAn.tu_tep(tep)).lam_sach(doc_mau_chuoi())
+
+def test_lam_sach_bo_nhom_khong_phai_luong_thuc():
+    bang = lam_bang(category=["non-food", "cereals and tubers"], commodity_id=["1", "2"])
+    assert list(bo_lam_sach().lam_sach(bang)["commodity_id"]) == ["2"]
+
+
+def test_lam_sach_giu_dong_thieu_dia_danh():
+    sau = lam_sach(doc_mau_chuoi())
+    herat = sau[sau["market"] == "Herat"]
+    assert len(herat) == 1
+    assert herat["admin1"].iloc[0] == "khong_ro"
+    assert herat["admin2"].iloc[0] == "khong_ro"
