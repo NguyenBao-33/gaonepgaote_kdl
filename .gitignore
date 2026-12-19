@@ -1,0 +1,11 @@
+# Moi truong ao & cache Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Du lieu & ket qua sinh ra o thu muc goc (van giu tests/data/)
+/data/
+/ket_qua/
+*.log
