@@ -18,3 +18,95 @@ world_bank:
 global_wtf_food_prices:
   url: "https://data.humdata.org/api/3/action/package_show"
   dataset: "global-wfp-food-prices"
+
+seed: 20262
+
+lam_sach:
+  thu_muc_processed: data/processed
+  # Ten cot dau vao (ten cot WFP)
+  cot:
+    ngay: date
+    quoc_gia: countryiso3
+    mat_hang: commodity
+    don_vi: unit
+    loai_gia: pricetype
+    nhom: category
+    tien_te: currency
+    co_gia: priceflag
+    gia_usd: usdprice
+  # Ten cot sinh ra
+  cot_dau_ra:
+    nam: year
+    he_so_kg: he_so_kg
+    gia_kg: usdprice_kg
+  cot_bat_buoc: [date, countryiso3, market_id, commodity_id, commodity, unit,
+                 priceflag, pricetype, usdprice,
+                 category, currency]
+  dinh_dang_ngay: "%Y-%m-%d"
+  cot_so: [price, usdprice, latitude, longitude]
+  # Cac cot dem "gia tri thieu"; usdprice thieu hoac <= 0 thi bo dong
+  cot_thieu: [usdprice, admin1, admin2, latitude, longitude]
+  cot_dia_danh: [admin1, admin2]
+  nhan_khong_ro: khong_ro
+  # Khoa nghiep vu de phat hien ban ghi trung
+  khoa_nghiep_vu: [countryiso3, date, market_id, commodity_id, pricetype, unit]
+  # Khi trung khoa, giu dong co priceflag dung truoc; flag khac xep cuoi
+  thu_tu_priceflag: [actual, "actual,aggregate", aggregate]
+  loai_gia_giu: [Retail]
+  # Nhom hang khong phai luong thuc (nhien lieu, tien cong, ty gia...)
+  nhom_loai: [non-food]
+  # Cap [quoc gia, tien te] co usdprice sai (Zimbabwe quy doi ZWL lech ~1000 lan)
+  tien_te_loi:
+    - [ZWE, ZWL]
+    # Somalia: usdprice tinh theo ty gia co dinh 575 SOS/USD, ngo ra 14-29 USD/kg
+    - [SOM, SOS]
+    # Malawi: 54 dong cho Marka ghi nham tien te SOS, gia USD sai theo cung kieu
+    - [MWI, SOS]
+  # Ma quoc gia thuc ra la tong hop khu vuc (khong phai nuoc)
+  ma_tong_hop: [WLD, ZH, ZG, ZJ, ZQ, ZF, ZI, EUU, OED, HIC, LIC, LMC, UMC, MIC, LMY]
+  # Quy tac gop ten mat hang: [regex (khong phan biet hoa thuong), ten chuan]
+  # Quy tac dung truoc thang quy tac dung sau
+  chuan_hoa_mat_hang:
+    # Thoc/gao chua xay, bot, dau tuoi KHONG gop vao hat kho
+    - ['^Rice(?!.*(paddy|unmilled))', "Rice"]
+    - ['^Maize(?! (flour|meal)| \(seed)', "Maize"]
+    - ['^Beans(?!.*(green|fresh|string|leaves|pod\)|long\)))', "Beans"]
+    - ['^Sorghum(?! flour)', "Sorghum"]
+    - ['^Wheat flour', "Wheat flour"]
+    - ['^Wheat(?! (flour|meal))', "Wheat"]
+  # Quy doi don vi do: so luong (tuy chon) + ky hieu, da viet hoa
+  don_vi:
+    mau: '(?:TIN \()?(?P<so>\d+(?:\.\d+)?)?\s*(?P<dv>[A-Z]+)\)?'
+    bang:            # ky hieu: [he so, don vi chuan]  (kg hoac l)
+      G: [0.001, kg]
+      KG: [1.0, kg]
+      MT: [1000.0, kg]
+      LB: [0.45359237, kg]
+      POUND: [0.45359237, kg]
+      POUNDS: [0.45359237, kg]
+      LIBRA: [0.45359237, kg]
+      ML: [0.001, l]
+      L: [1.0, l]
+      GAL: [3.785411784, l]
+      GALLON: [3.785411784, l]
+  # Khoi luong rieng (kg/l) de doi lit sang kg: [regex ten mat hang, ty trong]
+  # Mat hang khong khop quy tac nao thi dong tinh theo lit bi bo
+  ty_trong:
+    - ['^Oil', 0.92]
+    - ['^Milk', 1.03]
+  # Du lieu World Bank (khac khoa world_bank o ngoai cung, noi chua URL cua Phan 1)
+  world_bank:
+    cot_vung: region.id
+    ma_vung_tong_hop: "NA"
+    cot_ra:
+      gni: gni_per_capita
+      gdp: gdp_per_capita
+    cot_quoc_gia:            # ten cot goc: ten cot ra
+      id: countryiso3
+      name: ten_quoc_gia
+      region.value: khu_vuc
+      incomeLevel.id: nhom_thu_nhap
+    cot_chi_so:
+      quoc_gia: countryiso3code
+      nam: date
+      gia_tri: value
