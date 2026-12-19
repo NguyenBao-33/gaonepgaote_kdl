@@ -161,3 +161,8 @@ def test_lam_sach_uu_tien_actual_hon_aggregate():
 def test_lam_sach_uu_tien_co_gia_kep():
     bang = lam_bang(priceflag=["aggregate", "actual,aggregate"], usdprice=["1", "2"])
     assert list(bo_lam_sach().lam_sach(bang)["usdprice"]) == [2.0]
+
+def test_lam_sach_bo_gia_usd_hong():
+    bang = lam_bang(countryiso3=["ZWE", "ZWE"], currency=["ZWL", "USD"],
+                    commodity_id=["1", "2"])
+    assert list(bo_lam_sach().lam_sach(bang)["currency"]) == ["USD"]
