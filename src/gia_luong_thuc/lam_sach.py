@@ -4,6 +4,8 @@ from pathlib import Path
 from typing import Any
 import pandas as pd
 import numpy as np
+import re
+from typing import Any, Mapping
 
 from .cau_hinh import CauHinhDuAn
 from .lop_co_so import LoiDuLieuError, ThieuCotError
@@ -43,6 +45,31 @@ class BoLamSachGiaLuongThuc:
         if not isinstance(khoi, dict):
             raise LoiDuLieuError("Cau hinh thieu khoi 'lam_sach'")
         return khoi
+
+    @staticmethod
+    def tach_he_so_don_vi(
+        chuoi_don_vi: str, quy_tac: Mapping[str, Any]
+    ) -> tuple[float, str] | None:
+        """Tach chuoi don vi thanh he so quy doi bang regex.
+
+        Tham so:
+            chuoi_don_vi: chuoi don vi goc, vi du '500 G', '50 KG', 'L'.
+            quy_tac: khoi 'don_vi' cua cau hinh (khoa 'mau' la regex, 'bang' la
+                tu dien ky hieu -> [he so, don vi chuan]).
+
+        Tra ve:
+            Cap (he so, don vi chuan 'kg' hoac 'l'), hoac None neu khong quy doi duoc.
+        """
+        if not isinstance(chuoi_don_vi, str):
+            return None
+        khop = re.fullmatch(quy_tac["mau"], " ".join(chuoi_don_vi.upper().split()))
+        if khop is None:
+            return None
+        quy_doi = quy_tac["bang"].get(khop.group("dv"))
+        if quy_doi is None:
+            return None
+        so_luong = float(khop.group("so")) if khop.group("so") else 1.0
+        return so_luong * float(quy_doi[0]), str(quy_doi[1])
 
     def lam_sach(self, df: pd.DataFrame) -> pd.DataFrame:
         """Lam sach bang gia WFP tho, khong sua bang dau vao.
@@ -148,6 +175,32 @@ class BoLamSachGiaLuongThuc:
                 bang[ten] = bang[ten].fillna(self.tham_so["nhan_khong_ro"])
         return bang, khong_duong
 
+    def _quy_doi_don_vi(self, bang: pd.DataFrame) -> pd.DataFrame:
+        """Tinh he so kg tung dong, bo dong khong quy doi duoc, them gia USD/kg va year."""
+        tham_so = self.tham_so
+        cot, cot_ra = tham_so["cot"], tham_so["cot_dau_ra"]
+        don_vi = bang[cot["don_vi"]]
+        tra_cuu = {u: self.tach_he_so_don_vi(u, tham_so["don_vi"])
+                   for u in don_vi.dropna().unique()}
+        so_luong = don_vi.map({u: (r[0] if r else np.nan) for u, r in tra_cuu.items()})
+        loai = don_vi.map({u: (r[1] if r else "") for u, r in tra_cuu.items()})
+        mat_hang = bang[cot["mat_hang"]]
+        ty_trong_theo_ten = {
+            ten: next((float(gia_tri) for mau, gia_tri in tham_so["ty_trong"]
+                       if re.match(mau, ten, re.IGNORECASE)), np.nan)
+            for ten in mat_hang.dropna().unique()
+        }
+        ty_trong = mat_hang.map(ty_trong_theo_ten).astype("float64")
+        so_luong = so_luong.astype("float64")
+        he_so = np.where(loai.eq("l"), so_luong * ty_trong, so_luong)
+        hop_le = pd.Series(he_so > 0, index=bang.index)
+        nhat_ky.info("Bo dong khong quy doi duoc sang kg: %d dong", int((~hop_le).sum()))
+        bang = bang[hop_le].copy()
+        bang[cot_ra["he_so_kg"]] = he_so[hop_le.to_numpy()]
+        bang[cot_ra["gia_kg"]] = bang[cot["gia_usd"]] / bang[cot_ra["he_so_kg"]]
+        bang[cot_ra["nam"]] = bang[cot["ngay"]].dt.year.astype("int64")
+        return bang
+
     def _chay(self, df: pd.DataFrame) -> pd.DataFrame:
         """Chay chuoi buoc lam sach va tra ve bang sach."""
         self._kiem_tra_dau_vao(df)
@@ -158,6 +211,7 @@ class BoLamSachGiaLuongThuc:
         thieu = self._dem_o_thieu(bang)
         bang, kieu_sai = self._ep_kieu(bang)
         bang, gia_khong_duong = self._loai_dong_khong_dung_duoc(bang)
+        bang = self._quy_doi_don_vi(bang)
         if bang.empty:
             raise LoiDuLieuError("Khong con dong nao sau khi lam sach")
         nhat_ky.info("Lam sach xong: %d dong vao, %d dong ra", len(df), len(bang))
