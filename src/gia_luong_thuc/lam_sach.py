@@ -130,6 +130,21 @@ class BoLamSachGiaLuongThuc:
         nhat_ky.info("Bo nhom hang ngoai pham vi: %d dong", int((~giu).sum()))
         return bang[giu]
 
+    def _mat_na_tien_te_loi(self, bang: pd.DataFrame) -> pd.Series:
+        """Danh dau dong thuoc cap (quoc gia, tien te) co gia USD hong."""
+        cot = self.tham_so["cot"]
+        mat_na = pd.Series(False, index=bang.index)
+        for quoc_gia, tien_te in self.tham_so["tien_te_loi"]:
+            loi = bang[cot["quoc_gia"]].eq(quoc_gia) & bang[cot["tien_te"]].eq(tien_te)
+            mat_na |= loi.fillna(False).astype(bool)
+        return mat_na
+
+    def _loc_tien_te_loi(self, bang: pd.DataFrame) -> pd.DataFrame:
+        """Bo dong co gia USD hong; chay sau khi loai trung de dem du ban ghi trung."""
+        loi = self._mat_na_tien_te_loi(bang)
+        nhat_ky.info("Bo dong co gia USD hong theo tien te: %d dong", int(loi.sum()))
+        return bang[~loi]
+
     def _dem_o_thieu(self, bang: pd.DataFrame) -> int:
         """Dem o thieu o cac cot cau hinh chi dinh (truoc khi ep kieu)."""
         cot = [c for c in self.tham_so["cot_thieu"] if c in bang.columns]
@@ -221,6 +236,8 @@ class BoLamSachGiaLuongThuc:
         thu_tu = {c: i for i, c in enumerate(self.tham_so["thu_tu_priceflag"])}
         uu_tien = (bang[self.tham_so["cot"]["co_gia"]].map(thu_tu)
                    .astype("float64").fillna(len(thu_tu)).to_numpy())
+        # dong co gia USD hong xep cuoi, de ban ghi duoc giu la ban co gia dung
+        uu_tien = uu_tien + self._mat_na_tien_te_loi(bang).to_numpy() * (len(thu_tu) + 1)
         da_sap = bang.iloc[np.argsort(uu_tien, kind="stable")]
         trung = da_sap.duplicated(subset=self.tham_so["khoa_nghiep_vu"], keep="first")
         nhat_ky.info("Loai ban ghi trung: %d dong", int(trung.sum()))
@@ -265,6 +282,7 @@ class BoLamSachGiaLuongThuc:
         bang, chuan_hoa = self._chuan_hoa_danh_muc(bang)
         bang = self._loc_loai_gia(bang)
         bang, trung = self._loai_trung(bang)
+        bang = self._loc_tien_te_loi(bang)
         bang = self._quy_doi_don_vi(bang)
         if bang.empty:
             raise LoiDuLieuError("Khong con dong nao sau khi lam sach")
