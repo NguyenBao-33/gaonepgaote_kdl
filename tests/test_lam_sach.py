@@ -22,7 +22,8 @@ import pandas as pd
 import numpy as np
 
 from src.gia_luong_thuc.cau_hinh import CauHinhDuAn
-from src.gia_luong_thuc.lam_sach import TEP_CAU_HINH, BoLamSachGiaLuongThuc, lam_sach
+from src.gia_luong_thuc.lam_sach import (TEP_CAU_HINH, BoLamSachGiaLuongThuc, 
+                                         lam_sach, thong_ke_lam_sach)
 from src.gia_luong_thuc.lop_co_so import LoiDuLieuError, ThieuCotError
 
 TEP_MAU = Path(__file__).parent / "data" / "wfp_mau.csv"
@@ -166,3 +167,53 @@ def test_lam_sach_bo_gia_usd_hong():
     bang = lam_bang(countryiso3=["ZWE", "ZWE"], currency=["ZWL", "USD"],
                     commodity_id=["1", "2"])
     assert list(bo_lam_sach().lam_sach(bang)["currency"]) == ["USD"]
+
+
+def test_thong_ke_lam_sach_khop_so_tinh_tay():
+    truoc = doc_mau_chuoi()
+    sau = lam_sach(truoc)
+    assert thong_ke_lam_sach(truoc, sau) == THONG_KE_TINH_TAY
+
+
+def test_thong_ke_lam_sach_bon_khoa_so_nguyen():
+    truoc = doc_mau_chuoi()
+    ket_qua = thong_ke_lam_sach(truoc, lam_sach(truoc))
+    assert list(ket_qua) == ["gia_tri_thieu", "ban_ghi_trung", "kieu_sai",
+                             "danh_muc_chuan_hoa"]
+    assert all(type(v) is int for v in ket_qua.values())
+
+
+def test_thong_ke_lam_sach_bang_rong():
+    mau = doc_mau_chuoi()
+    with pytest.raises(LoiDuLieuError):
+        thong_ke_lam_sach(mau.iloc[0:0], mau.iloc[0:0])
+
+
+def test_lam_sach_so_dong_va_gia_kg():
+    sau = lam_sach(doc_mau_chuoi())
+    assert len(sau) == 13
+    np.testing.assert_allclose(sau["usdprice_kg"].to_numpy(), GIA_KG_TINH_TAY, rtol=1e-9)
+    assert sau["year"].eq(2020).all()
+    assert "WLD" not in set(sau["countryiso3"])
+    assert set(sau["pricetype"]) == {"Retail"}
+
+
+def test_lam_sach_goi_hai_lan_bang_nhau():
+    truoc = doc_mau_chuoi()
+    pd.testing.assert_frame_equal(lam_sach(truoc), lam_sach(truoc))
+
+
+def test_lam_sach_doc_chuoi_va_doc_mac_dinh_giong_nhau():
+    a, b = doc_mau_chuoi(), doc_mau_mac_dinh()
+    np.testing.assert_allclose(lam_sach(a)["usdprice_kg"].to_numpy(),
+                               lam_sach(b)["usdprice_kg"].to_numpy(), rtol=1e-9)
+    assert thong_ke_lam_sach(a, lam_sach(a)) == thong_ke_lam_sach(b, lam_sach(b))
+
+
+@pytest.mark.parametrize("co_usd, co_zwl", [("actual", "aggregate"), ("aggregate", "actual")])
+def test_thong_ke_lam_sach_dem_trung_hai_tien_te(co_usd, co_zwl):
+    bang = lam_bang(countryiso3=["ZWE", "ZWE"], currency=["USD", "ZWL"],
+                    priceflag=[co_usd, co_zwl], usdprice=["1", "0.001"])
+    sau = bo_lam_sach().lam_sach(bang)
+    assert list(sau["currency"]) == ["USD"]
+    assert bo_lam_sach().thong_ke(bang, sau)["ban_ghi_trung"] == 1
