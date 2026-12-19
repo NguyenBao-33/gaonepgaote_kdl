@@ -22,10 +22,11 @@ import pandas as pd
 import numpy as np
 import json
 
-from src.gia_luong_thuc import lam_sach, thong_ke_lam_sach
 from src.gia_luong_thuc.cau_hinh import CauHinhDuAn
-from src.gia_luong_thuc.lam_sach import (TEP_CAU_HINH, BoLamSachGiaLuongThuc,
-                                         lam_sach_world_bank, luu_du_lieu_sach)
+from src.gia_luong_thuc.lam_sach import (TEP_CAU_HINH, BoLamSachGiaLuongThuc, lam_sach,
+                                         lam_sach_world_bank, luu_du_lieu_sach,
+                                         thong_ke_lam_sach)
+from src.gia_luong_thuc.lop_co_so import LoiDuLieuError, ThieuCotError
 
 TEP_MAU = Path(__file__).parent / "data" / "wfp_mau.csv"
 
