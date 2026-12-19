@@ -148,3 +148,16 @@ def test_lam_sach_doi_lit_va_pound_sang_kg():
 def test_lam_sach_gop_ten_mat_hang(ten, ky_vong):
     sau = bo_lam_sach().lam_sach(lam_bang(commodity=[ten]))
     assert sau["commodity"].iloc[0] == ky_vong
+
+def test_lam_sach_uu_tien_actual_hon_aggregate():
+    sau = lam_sach(doc_mau_chuoi())
+    lua = sau[(sau["commodity"] == "Rice") & (sau["market"] == "Kabul")
+              & (sau["date"] == pd.Timestamp("2020-02-15"))]
+    assert len(lua) == 1
+    assert lua["priceflag"].iloc[0] == "actual"
+    assert lua["usdprice"].iloc[0] == pytest.approx(0.82)
+
+
+def test_lam_sach_uu_tien_co_gia_kep():
+    bang = lam_bang(priceflag=["aggregate", "actual,aggregate"], usdprice=["1", "2"])
+    assert list(bo_lam_sach().lam_sach(bang)["usdprice"]) == [2.0]
