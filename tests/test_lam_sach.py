@@ -19,6 +19,7 @@ from __future__ import annotations
 from pathlib import Path
 import pytest
 import pandas as pd
+import numpy as np
 
 from src.gia_luong_thuc.cau_hinh import CauHinhDuAn
 from src.gia_luong_thuc.lam_sach import TEP_CAU_HINH, BoLamSachGiaLuongThuc, lam_sach
@@ -103,3 +104,29 @@ def test_lam_sach_giu_dong_thieu_dia_danh():
     assert len(herat) == 1
     assert herat["admin1"].iloc[0] == "khong_ro"
     assert herat["admin2"].iloc[0] == "khong_ro"
+
+@pytest.mark.parametrize("chuoi, ky_vong", [
+    ("500 G", (500.0 * 0.001, "kg")),
+    ("50 KG", (50.0, "kg")),
+    ("100 KG", (100.0, "kg")),
+    ("KG", (1.0, "kg")),
+    ("L", (1.0, "l")),
+    ("1.5 kg", (1.5, "kg")),
+    ("Dozen", None),
+    ("", None),
+])
+def test_tach_he_so_don_vi_cac_dinh_dang(chuoi, ky_vong):
+    quy_tac = CauHinhDuAn.tu_tep(TEP_CAU_HINH).du_lieu["lam_sach"]["don_vi"]
+    ket_qua = BoLamSachGiaLuongThuc.tach_he_so_don_vi(chuoi, quy_tac)
+    if ky_vong is None:
+        assert ket_qua is None
+    else:
+        assert ket_qua[1] == ky_vong[1]
+        assert ket_qua[0] == pytest.approx(ky_vong[0])
+
+
+def test_lam_sach_doi_lit_va_pound_sang_kg():
+    bang = lam_bang(commodity=["Oil (palm)", "Milk", "Sugar"], commodity_id=["1", "2", "3"],
+                    unit=["5 L", "L", "100 Pounds"], usdprice=["4.6", "1.03", "45.359237"])
+    sau = bo_lam_sach().lam_sach(bang)
+    np.testing.assert_allclose(sau["usdprice_kg"].to_numpy(), [1.0, 1.0, 1.0])
