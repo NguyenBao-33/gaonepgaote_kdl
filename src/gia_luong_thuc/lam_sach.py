@@ -84,15 +84,53 @@ class BoLamSachGiaLuongThuc:
             LoiDuLieuError: khi bang rong, mot cot bat buoc toan thieu, hoac khong con dong.
             ThieuCotError: khi thieu cot bat buoc.
         """
-        return self._chay(df)
+        return self._chay(df)[0]
 
-    def _chay(self, df: pd.DataFrame) -> pd.DataFrame:
-        """Chay chuoi buoc lam sach va tra ve bang sach."""
+    def thong_ke(self, truoc: pd.DataFrame, sau: pd.DataFrame) -> dict[str, int]:
+        """Dem so o/dong da xu ly bang cach tinh lai tu bang truoc khi lam sach.
+
+        Tham so:
+            truoc: bang tho truoc khi lam sach.
+            sau: bang sau khi lam sach; chi dung de doi chieu so dong va ghi canh bao.
+
+        Tra ve:
+            Tu dien bon khoa so nguyen: gia_tri_thieu, ban_ghi_trung, kieu_sai,
+            danh_muc_chuan_hoa.
+
+        Ngoai le:
+            LoiDuLieuError, ThieuCotError: nhu lam_sach.
+        """
+        bang_tinh_lai, so_lieu = self._chay(truoc)
+        if len(bang_tinh_lai) != len(sau):
+            nhat_ky.warning("Bang 'sau' co %d dong, tinh lai duoc %d dong",
+                            len(sau), len(bang_tinh_lai))
+        return so_lieu
+
+    def _chay(self, df: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, int]]:
+        """Chay tron chuoi buoc lam sach va tra ve bang sach cung bon so lieu."""
         self._kiem_tra_dau_vao(df)
         nhat_ky.info("Bat dau lam sach %r: %d dong vao", self, len(df))
         bang = self._chuan_bi(df)
-        nhat_ky.info("Lam sach xong: %d dong vao, %d dong ra", len(df), len(bang))
-        return bang.reset_index(drop=True)
+        bang = self._loc_ma_tong_hop(bang)
+        bang = self._loc_ngoai_pham_vi(bang)
+        thieu = self._dem_o_thieu(bang)
+        bang, kieu_sai = self._ep_kieu(bang)
+        bang, gia_khong_duong = self._loai_dong_khong_dung_duoc(bang)
+        bang, chuan_hoa = self._chuan_hoa_danh_muc(bang)
+        bang = self._loc_loai_gia(bang)
+        bang, trung = self._loai_trung(bang)
+        bang = self._loc_tien_te_loi(bang)
+        bang = self._quy_doi_don_vi(bang)
+        if bang.empty:
+            raise LoiDuLieuError("Khong con dong nao sau khi lam sach")
+        so_lieu = {
+            "gia_tri_thieu": thieu + gia_khong_duong,
+            "ban_ghi_trung": trung,
+            "kieu_sai": kieu_sai,
+            "danh_muc_chuan_hoa": chuan_hoa,
+        }
+        nhat_ky.info("Lam sach xong: %d dong vao, %d dong ra, %s", len(df), len(bang), so_lieu)
+        return bang.reset_index(drop=True), so_lieu
 
     def _kiem_tra_dau_vao(self, df: pd.DataFrame) -> None:
         """Bao loi khi bang rong hoac thieu cot bat buoc."""
@@ -268,27 +306,6 @@ class BoLamSachGiaLuongThuc:
         bang[cot_ra["gia_kg"]] = bang[cot["gia_usd"]] / bang[cot_ra["he_so_kg"]]
         bang[cot_ra["nam"]] = bang[cot["ngay"]].dt.year.astype("int64")
         return bang
-
-    def _chay(self, df: pd.DataFrame) -> pd.DataFrame:
-        """Chay chuoi buoc lam sach va tra ve bang sach."""
-        self._kiem_tra_dau_vao(df)
-        nhat_ky.info("Bat dau lam sach %r: %d dong vao", self, len(df))
-        bang = self._chuan_bi(df)
-        bang = self._loc_ma_tong_hop(bang)
-        bang = self._loc_ngoai_pham_vi(bang)
-        thieu = self._dem_o_thieu(bang)
-        bang, kieu_sai = self._ep_kieu(bang)
-        bang, gia_khong_duong = self._loai_dong_khong_dung_duoc(bang)
-        bang, chuan_hoa = self._chuan_hoa_danh_muc(bang)
-        bang = self._loc_loai_gia(bang)
-        bang, trung = self._loai_trung(bang)
-        bang = self._loc_tien_te_loi(bang)
-        bang = self._quy_doi_don_vi(bang)
-        if bang.empty:
-            raise LoiDuLieuError("Khong con dong nao sau khi lam sach")
-        nhat_ky.info("Lam sach xong: %d dong vao, %d dong ra", len(df), len(bang))
-        return bang.reset_index(drop=True)
-
 
 def lam_sach(df: pd.DataFrame) -> pd.DataFrame:
     """Lam sach bang gia luong thuc tho.
