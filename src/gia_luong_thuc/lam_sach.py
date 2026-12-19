@@ -5,7 +5,7 @@ from typing import Any
 import pandas as pd
 import numpy as np
 import re
-from typing import Any, Mapping
+from typing import Any, Mapping, Callable
 
 from .cau_hinh import CauHinhDuAn
 from .lop_co_so import LoiDuLieuError, ThieuCotError
@@ -175,6 +175,47 @@ class BoLamSachGiaLuongThuc:
                 bang[ten] = bang[ten].fillna(self.tham_so["nhan_khong_ro"])
         return bang, khong_duong
 
+    def _chuan_hoa_danh_muc(self, bang: pd.DataFrame) -> tuple[pd.DataFrame, int]:
+        """Chuan hoa ten mat hang, don vi, loai gia, co gia; dem o bi doi."""
+        bang = bang.copy()
+        cot = self.tham_so["cot"]
+        luat = self.tham_so["chuan_hoa_mat_hang"]
+
+        def gop_ten(chuoi: pd.Series) -> pd.Series:
+            """Doi ten mat hang theo cac quy tac regex, quy tac dung truoc thang.
+
+            Tham so:
+                chuoi: cot ten mat hang goc.
+
+            Tra ve:
+                Cot ten da gop.
+            """
+            moi = chuoi.str.replace(r"\s+", " ", regex=True).str.strip()
+            for mau, ten in reversed(luat):
+                khop = chuoi.str.match(mau, case=False).fillna(False).astype(bool)
+                moi = moi.mask(khop, ten)
+            return moi
+
+        bien_doi: dict[str, Callable[[pd.Series], pd.Series]] = {
+            cot["mat_hang"]: gop_ten,
+            cot["don_vi"]: lambda s: s.str.replace(r"\s+", " ", regex=True).str.upper(),
+            cot["loai_gia"]: lambda s: s.str.capitalize(),
+            cot["co_gia"]: lambda s: s.str.lower(),
+        }
+        so_o = 0
+        for ten, ham in bien_doi.items():
+            goc = bang[ten]
+            moi = ham(goc)
+            so_o += int((moi != goc).fillna(False).sum())
+            bang[ten] = moi
+        return bang, so_o
+
+    def _loc_loai_gia(self, bang: pd.DataFrame) -> pd.DataFrame:
+        """Chi giu loai gia can phan tich (vi du Retail)."""
+        giu = bang[self.tham_so["cot"]["loai_gia"]].isin(self.tham_so["loai_gia_giu"])
+        nhat_ky.info("Loc loai gia: loai %d dong", int((~giu).sum()))
+        return bang[giu]
+
     def _quy_doi_don_vi(self, bang: pd.DataFrame) -> pd.DataFrame:
         """Tinh he so kg tung dong, bo dong khong quy doi duoc, them gia USD/kg va year."""
         tham_so = self.tham_so
@@ -211,6 +252,8 @@ class BoLamSachGiaLuongThuc:
         thieu = self._dem_o_thieu(bang)
         bang, kieu_sai = self._ep_kieu(bang)
         bang, gia_khong_duong = self._loai_dong_khong_dung_duoc(bang)
+        bang, chuan_hoa = self._chuan_hoa_danh_muc(bang)
+        bang = self._loc_loai_gia(bang)
         bang = self._quy_doi_don_vi(bang)
         if bang.empty:
             raise LoiDuLieuError("Khong con dong nao sau khi lam sach")
