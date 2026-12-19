@@ -17,13 +17,14 @@ Dap so tinh tay cua tests/du_lieu_mau/wfp_mau.csv (24 dong du lieu):
 from __future__ import annotations
 
 from pathlib import Path
-
+import pytest
 import pandas as pd
 
 from src.gia_luong_thuc.cau_hinh import CauHinhDuAn
-from src.gia_luong_thuc.lam_sach import TEP_CAU_HINH, BoLamSachGiaLuongThuc
+from src.gia_luong_thuc.lam_sach import TEP_CAU_HINH, BoLamSachGiaLuongThuc, lam_sach
+from src.gia_luong_thuc.lop_co_so import LoiDuLieuError, ThieuCotError
 
-TEP_MAU = Path(__file__).parent / "du_lieu_mau" / "wfp_mau.csv"
+TEP_MAU = Path(__file__).parent / "data" / "wfp_mau.csv"
 
 THONG_KE_TINH_TAY = {
     "gia_tri_thieu": 6,
@@ -47,6 +48,31 @@ def doc_mau_mac_dinh() -> pd.DataFrame:
     """Doc tep mau bang pandas mac dinh (cot so lan chuoi kieu hon hop)."""
     return pd.read_csv(TEP_MAU)
 
+def test_lam_sach_bang_rong():
+    mau = doc_mau_chuoi()
+    with pytest.raises(LoiDuLieuError):
+        lam_sach(mau.iloc[0:0])
+
+
+def test_lam_sach_thieu_cot_bat_buoc():
+    mau = doc_mau_chuoi().drop(columns=["usdprice"])
+    with pytest.raises(ThieuCotError):
+        lam_sach(mau)
+
+
+def test_lam_sach_cot_toan_thieu():
+    mau = doc_mau_chuoi()
+    mau["usdprice"] = ""
+    with pytest.raises(LoiDuLieuError):
+        lam_sach(mau)
+
+
+def test_lam_sach_khong_sua_df_goc():
+    truoc = doc_mau_chuoi()
+    ban_sao = truoc.copy(deep=True)
+    lam_sach(truoc)
+    pd.testing.assert_frame_equal(truoc, ban_sao)
+
 
 def lam_bang(**thay_doi) -> pd.DataFrame:
     """Lap lai dong dau cua tep mau, moi tham so la mot danh sach gia tri cho mot cot."""
@@ -59,3 +85,9 @@ def lam_bang(**thay_doi) -> pd.DataFrame:
 
 def bo_lam_sach() -> BoLamSachGiaLuongThuc:
     return BoLamSachGiaLuongThuc(CauHinhDuAn.tu_tep(TEP_CAU_HINH))
+
+def test_lam_sach_cau_hinh_thieu_khoi(tmp_path):
+    tep = tmp_path / "cau_hinh.yaml"
+    tep.write_text("du_lieu: {}\nworld_bank: {}\n", encoding="utf-8")
+    with pytest.raises(LoiDuLieuError):
+        BoLamSachGiaLuongThuc(CauHinhDuAn.tu_tep(tep)).lam_sach(doc_mau_chuoi())
