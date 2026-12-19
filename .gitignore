@@ -1,4 +1,53 @@
-data/raw/
-data/processed/
-.venv/
+# Python
 __pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Packaging and build
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# Test and coverage output
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+.tox/
+.nox/
+
+# Type checker and linter
+.mypy_cache/
+.ruff_cache/
+.pyre/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Du lieu sinh ra tu ma & ket qua o thu muc goc (giu lai data/raw/ va tests/data/)
+/data/interim/
+/data/processed/
+/ket_qua/
+*.log
+
+# IDE and editor
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Environment and local configuration
+.env
+.env.*
+*.local
+
+# Operating system files
+.DS_Store
+Thumbs.db
