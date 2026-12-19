@@ -1,0 +1,5 @@
+[
+  {"id": "VNM", "name": "Viet Nam", "region": {"id": "EAS", "value": "East Asia & Pacific "}, "incomeLevel": {"id": "LMC"}},
+  {"id": "YEM", "name": "Yemen", "region": {"id": "MEA", "value": "Middle East"}, "incomeLevel": {"id": "LIC"}},
+  {"id": "WLD", "name": "World", "region": {"id": "NA", "value": "Aggregates"}, "incomeLevel": {"id": "NA"}}
+]

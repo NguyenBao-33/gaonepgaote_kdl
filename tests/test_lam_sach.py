@@ -20,10 +20,11 @@ from pathlib import Path
 import pytest
 import pandas as pd
 import numpy as np
+import json
 
 from src.gia_luong_thuc.cau_hinh import CauHinhDuAn
-from src.gia_luong_thuc.lam_sach import (TEP_CAU_HINH, BoLamSachGiaLuongThuc, 
-                                         lam_sach, thong_ke_lam_sach)
+from src.gia_luong_thuc.lam_sach import (TEP_CAU_HINH, BoLamSachGiaLuongThuc, lam_sach,
+                                         lam_sach_world_bank, thong_ke_lam_sach)
 from src.gia_luong_thuc.lop_co_so import LoiDuLieuError, ThieuCotError
 
 TEP_MAU = Path(__file__).parent / "data" / "wfp_mau.csv"
@@ -217,3 +218,70 @@ def test_thong_ke_lam_sach_dem_trung_hai_tien_te(co_usd, co_zwl):
     sau = bo_lam_sach().lam_sach(bang)
     assert list(sau["currency"]) == ["USD"]
     assert bo_lam_sach().thong_ke(bang, sau)["ban_ghi_trung"] == 1
+
+# ----- Du lieu World Bank va ghi tep -----
+
+def doc_wb(ten: str) -> pd.DataFrame:
+    tep = TEP_MAU.parent / f"wb_{ten}.json"
+    return pd.json_normalize(json.loads(tep.read_text(encoding="utf-8")))
+
+
+@pytest.fixture
+def ba_bang():
+    return doc_wb("country"), doc_wb("gni"), doc_wb("gdp")
+
+
+def gia_tri_wb(bang, nuoc, nam, cot):
+    return bang.set_index(["countryiso3", "year"]).loc[(nuoc, nam), cot]
+
+
+def test_lam_sach_world_bank_bo_dong_tong_hop(ba_bang):
+    assert set(lam_sach_world_bank(*ba_bang)["countryiso3"]) == {"VNM", "YEM"}
+
+
+def test_lam_sach_world_bank_khoa_khong_trung(ba_bang):
+    sau = lam_sach_world_bank(*ba_bang)
+    assert len(sau) == 2 * 8
+    assert not sau.duplicated(["countryiso3", "year"]).any()
+    assert sau["year"].dtype == "int64"
+    assert sau["year"].between(2018, 2025).all()
+
+
+def test_lam_sach_world_bank_giu_o_thieu(ba_bang):
+    sau = lam_sach_world_bank(*ba_bang)
+    assert gia_tri_wb(sau, "VNM", 2023, "gni_per_capita") == 4000
+    assert pd.isna(gia_tri_wb(sau, "YEM", 2020, "gni_per_capita"))
+    # khong tu lay GDP dien thay GNI
+    assert gia_tri_wb(sau, "YEM", 2023, "gdp_per_capita") == 500
+    assert pd.isna(gia_tri_wb(sau, "YEM", 2023, "gni_per_capita"))
+
+
+def test_lam_sach_world_bank_cat_khoang_trang(ba_bang):
+    sau = lam_sach_world_bank(*ba_bang)
+    assert gia_tri_wb(sau, "VNM", 2020, "khu_vuc") == "East Asia & Pacific"
+    assert gia_tri_wb(sau, "VNM", 2020, "nhom_thu_nhap") == "LMC"
+
+
+def test_lam_sach_world_bank_khong_sua_dau_vao(ba_bang):
+    ban_sao = [b.copy() for b in ba_bang]
+    lam_sach_world_bank(*ba_bang)
+    for truoc, sau in zip(ban_sao, ba_bang):
+        pd.testing.assert_frame_equal(truoc, sau)
+
+
+def test_lam_sach_world_bank_khoa_trung(ba_bang):
+    quoc_gia, gni, gdp = ba_bang
+    with pytest.raises(LoiDuLieuError):
+        lam_sach_world_bank(quoc_gia, pd.concat([gni, gni.iloc[[0]]]), gdp)
+
+
+def test_lam_sach_world_bank_thieu_cot(ba_bang):
+    quoc_gia, gni, gdp = ba_bang
+    with pytest.raises(ThieuCotError):
+        lam_sach_world_bank(quoc_gia.drop(columns="region.id"), gni, gdp)
+
+
+def test_lam_sach_world_bank_bang_rong(ba_bang):
+    quoc_gia, gni, gdp = ba_bang
+    with pytest.raises(LoiDuLieuError):
+        lam_sach_world_bank(quoc_gia, gni.iloc[0:0], gdp)
