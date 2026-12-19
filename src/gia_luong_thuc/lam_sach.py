@@ -307,6 +307,131 @@ class BoLamSachGiaLuongThuc:
         bang[cot_ra["nam"]] = bang[cot["ngay"]].dt.year.astype("int64")
         return bang
 
+class BoLamSachWorldBank:
+    """Gop ba bang World Bank thanh mot bang: moi dong la mot quoc gia trong mot nam."""
+
+    def __init__(self, cau_hinh: CauHinhDuAn) -> None:
+        """Nhan cau hinh du an.
+
+        Tham so:
+            cau_hinh: doi tuong CauHinhDuAn chua khoi 'lam_sach.world_bank'.
+        """
+        self._cau_hinh = cau_hinh
+
+    @property
+    def tham_so(self) -> Mapping[str, Any]:
+        """Khoi 'lam_sach.world_bank' lay tu cau hinh.
+
+        Tra ve:
+            Tu dien tham so cua khau lam sach World Bank.
+
+        Ngoai le:
+            LoiDuLieuError: khi cau hinh khong co khoi nay.
+        """
+        khoi = (self._cau_hinh.du_lieu.get("lam_sach") or {}).get("world_bank")
+        if not isinstance(khoi, dict):
+            raise LoiDuLieuError("Cau hinh thieu khoi 'lam_sach.world_bank'")
+        return khoi
+
+    def lam_sach(self, quoc_gia: pd.DataFrame, gni: pd.DataFrame,
+                 gdp: pd.DataFrame) -> pd.DataFrame:
+        """Gop ba bang World Bank, khong sua bang dau vao.
+
+        Tham so:
+            quoc_gia: danh muc quoc gia.
+            gni: bang GNI binh quan dau nguoi.
+            gdp: bang GDP binh quan dau nguoi.
+
+        Tra ve:
+            Bang co khoa (ma quoc gia, nam).
+
+        Ngoai le:
+            LoiDuLieuError, ThieuCotError: khi bang rong, trung khoa hoac thieu cot.
+        """
+        nhat_ky.info("Bat dau lam sach World Bank: %d/%d/%d dong vao",
+                     len(quoc_gia), len(gni), len(gdp))
+        khoa = list(self._ten_khoa())
+        nuoc = self._bang_quoc_gia(quoc_gia)
+        cac_nam = pd.DataFrame(
+            {khoa[1]: pd.Series(self._cau_hinh.du_lieu["du_lieu"]["cac_nam"], dtype="int64")})
+        bang = nuoc.merge(cac_nam, how="cross")
+        cot_ra = self.tham_so["cot_ra"]
+        for nguon, ten in ((gni, cot_ra["gni"]), (gdp, cot_ra["gdp"])):
+            bang = bang.merge(self._bang_chi_so(nguon, ten), how="left",
+                              on=khoa, validate="one_to_one")
+            nhat_ky.info("World Bank %s: thieu %d/%d o",
+                         ten, int(bang[ten].isna().sum()), len(bang))
+        bang = bang[khoa + [c for c in bang.columns if c not in khoa]]
+        nhat_ky.info("Lam sach World Bank xong: %d dong ra", len(bang))
+        return bang.sort_values(khoa).reset_index(drop=True)
+
+    def _ten_khoa(self) -> tuple[str, str]:
+        """Ten hai cot khoa, dung chung voi bang gia de ghep duoc."""
+        lam = self._cau_hinh.du_lieu["lam_sach"]
+        return lam["cot"]["quoc_gia"], lam["cot_dau_ra"]["nam"]
+
+    @staticmethod
+    def _kiem_tra(bang: pd.DataFrame, cot_can: list[str], ten: str) -> None:
+        if bang.empty:
+            raise LoiDuLieuError(f"Bang {ten} rong")
+        thieu = [c for c in cot_can if c not in bang.columns]
+        if thieu:
+            raise ThieuCotError(f"Bang {ten} thieu cot: {', '.join(thieu)}")
+
+    def _bang_quoc_gia(self, bang: pd.DataFrame) -> pd.DataFrame:
+        """Bo dong tong hop (vung, nhom nuoc) va doi ten cot."""
+        cot = self.tham_so["cot_quoc_gia"]
+        cot_vung = self.tham_so["cot_vung"]
+        self._kiem_tra(bang, [*cot, cot_vung], "quoc gia")
+        giu = bang[cot_vung].astype("string").str.strip().ne(
+            self.tham_so["ma_vung_tong_hop"]).fillna(True).astype(bool)
+        nhat_ky.info("World Bank: bo %d dong tong hop", int((~giu).sum()))
+        nuoc = bang.loc[giu, list(cot)].rename(columns=cot)
+        for ten in nuoc.columns:
+            nuoc[ten] = nuoc[ten].astype("string").str.strip().replace("", pd.NA)
+        ma = self._ten_khoa()[0]
+        if nuoc[ma].duplicated().any():
+            raise LoiDuLieuError(f"Bang quoc gia co ma {ma} bi trung")
+        return nuoc
+
+    def _bang_chi_so(self, bang: pd.DataFrame, ten: str) -> pd.DataFrame:
+        """Chuan hoa mot bang chi so ve ba cot countryiso3, year, <ten>."""
+        cot = self.tham_so["cot_chi_so"]
+        self._kiem_tra(bang, list(cot.values()), ten)
+        nam = pd.to_numeric(bang[cot["nam"]], errors="coerce")
+        gia_tri = pd.to_numeric(bang[cot["gia_tri"]], errors="coerce")
+        ma, ten_nam = self._ten_khoa()
+        ra = pd.DataFrame({
+            ma: bang[cot["quoc_gia"]].astype("string").str.strip(),
+            ten_nam: nam,
+            ten: gia_tri.where(gia_tri > 0),
+        })
+        ra = ra[ra[ma].fillna("").ne("") & ra[ten_nam].notna()]
+        ra = ra.astype({ten_nam: "int64"})
+        ra = ra[ra[ten_nam].isin(self._cau_hinh.du_lieu["du_lieu"]["cac_nam"])]
+        if ra.duplicated([ma, ten_nam]).any():
+            raise LoiDuLieuError(f"Bang {ten} co khoa ({ma}, {ten_nam}) bi trung")
+        return ra
+
+
+def lam_sach_world_bank(quoc_gia: pd.DataFrame, gni: pd.DataFrame,
+                        gdp: pd.DataFrame) -> pd.DataFrame:
+    """Lam sach du lieu World Bank.
+
+    Tham so:
+        quoc_gia, gni, gdp: ba bang tu NapApiWorldBank (khong bi sua).
+
+    Tra ve:
+        Bang gom countryiso3, year, ten_quoc_gia, khu_vuc, nhom_thu_nhap,
+        gni_per_capita, gdp_per_capita. Gia tri thieu duoc de trong.
+
+    Ngoai le:
+        LoiDuLieuError: khi bang rong, thieu khoi cau hinh hoac trung khoa.
+        ThieuCotError: khi thieu cot bat buoc.
+    """
+    bo = BoLamSachWorldBank(CauHinhDuAn.tu_tep(TEP_CAU_HINH))
+    return bo.lam_sach(quoc_gia, gni, gdp)
+
 def lam_sach(df: pd.DataFrame) -> pd.DataFrame:
     """Lam sach bang gia luong thuc tho.
 
