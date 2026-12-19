@@ -432,6 +432,33 @@ def lam_sach_world_bank(quoc_gia: pd.DataFrame, gni: pd.DataFrame,
     bo = BoLamSachWorldBank(CauHinhDuAn.tu_tep(TEP_CAU_HINH))
     return bo.lam_sach(quoc_gia, gni, gdp)
 
+def luu_du_lieu_sach(bang: pd.DataFrame, ten_tep: str,
+                     thu_muc: Path | None = None) -> Path:
+    """Ghi bang sach ra CSV trong data/processed.
+
+    Tham so:
+        bang: bang da lam sach.
+        ten_tep: ten tep CSV.
+        thu_muc: thu muc dich; bo trong thi lay 'lam_sach.thu_muc_processed'.
+
+    Tra ve:
+        Duong dan tep da ghi (ghi de neu da co).
+
+    Ngoai le:
+        LoiDuLieuError: khi bang rong.
+    """
+    if bang.empty:
+        raise LoiDuLieuError(f"Bang rong, khong ghi {ten_tep}")
+    if thu_muc is None:
+        khoi = CauHinhDuAn.tu_tep(TEP_CAU_HINH).du_lieu["lam_sach"]
+        thu_muc = TEP_CAU_HINH.parent / khoi["thu_muc_processed"]
+    thu_muc = Path(thu_muc)
+    thu_muc.mkdir(parents=True, exist_ok=True)
+    duong_dan = thu_muc / ten_tep
+    bang.to_csv(duong_dan, index=False, encoding="utf-8")
+    nhat_ky.info("Da ghi %d dong vao %s", len(bang), duong_dan)
+    return duong_dan
+
 def lam_sach(df: pd.DataFrame) -> pd.DataFrame:
     """Lam sach bang gia luong thuc tho.
 
