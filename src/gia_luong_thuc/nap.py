@@ -6,7 +6,7 @@ import re
 import pandas as pd
 import requests
 
-from src.gia_luong_thuc.lop_co_so import (
+from gia_luong_thuc.lop_co_so import (
     BoNapDuLieu,
     LoiDuLieuError,
     LoiApiError
@@ -20,7 +20,7 @@ class NapCsvWfp(BoNapDuLieu):
         super().__init__(ten_nguon="WFP")
 
         self.cau_hinh = cau_hinh
-        self.thu_muc_raw = Path(cau_hinh.duong_dan_raw) / "WTF_CSV"
+        self.thu_muc_raw = Path(cau_hinh.duong_dan_raw) / "WFP_CSV"
         self.cac_nam = cau_hinh.cac_nam
 
         # Thong tin HDX

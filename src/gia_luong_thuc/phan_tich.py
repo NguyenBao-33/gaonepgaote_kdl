@@ -361,7 +361,7 @@ class BoPhanTichChiTra:
         q3 = nhom["ngay_thu_nhap_100kg"].quantile(0.75)
         bang_ket_qua["ngay_thu_nhap_q1"] = q1
         bang_ket_qua["ngay_thu_nhap_q3"] = q3
-        bang_ket_qua["ngay_thu_nhap_iqr"] = (q3 - q1).fillna(0.0)
+        bang_ket_qua["ngay_thu_nhap_iqr"] = q3 - q1
 
         thu_tu_cot = [
             "so_quan_sat",
@@ -659,8 +659,10 @@ def phan_ra_hieu_ung_kep(
             kich_ban = "Thu nhập bù đắp tốt (GNI tăng nhanh hơn giá)"
         elif chenh_ngay <= 0 and pct_gia <= 0 and pct_gni >= 0:
             kich_ban = "Áp lực giảm rõ rệt (Giá giảm/ổn định & GNI không giảm)"
-        else:
+        elif chenh_ngay <= 0 and pct_gia <= 0 and pct_gni < 0:
             kich_ban = "Giảm giá mạnh hơn đà giảm GNI"
+        else:
+            kich_ban = "Biến động do thay đổi cơ cấu mặt hàng"
 
         if not isinstance(khoa, tuple):
             khoa = (khoa,)
@@ -700,6 +702,21 @@ def _dam_bao_gni_ngay(
     return bang
 
 
+def _loc_mat_hang_theo_tu_khoa(
+    cot_mat_hang: pd.Series,
+    danh_sach_tu_khoa: list[str],
+) -> pd.Series:
+    """Khớp tên mặt hàng chuẩn hoặc dạng có phần mở ngoặc của WFP."""
+    chuoi_chuan = cot_mat_hang.fillna("").astype(str).str.strip().str.lower()
+    mat_na = pd.Series(False, index=cot_mat_hang.index)
+    for tu_khoa in danh_sach_tu_khoa:
+        tk = tu_khoa.strip().lower()
+        khop_chinh_xac = chuoi_chuan == tk
+        khop_mo_ngoac = chuoi_chuan.str.startswith(f"{tk} (")
+        mat_na = mat_na | khop_chinh_xac | khop_mo_ngoac
+    return mat_na
+
+
 def tinh_gio_dinh_duong(
     bang_ghep: pd.DataFrame,
     cau_hinh: object | None = None,
@@ -730,7 +747,8 @@ def tinh_gio_dinh_duong(
         tong_kg = 0.0
 
         for _, (ds_hang, so_kg) in bang_trong_so.items():
-            sub = bang_n[bang_n["mat_hang"].isin(ds_hang)]["gia_usd_kg"].dropna()
+            mat_na_hang = _loc_mat_hang_theo_tu_khoa(bang_n["mat_hang"], ds_hang)
+            sub = bang_n.loc[mat_na_hang, "gia_usd_kg"].dropna()
             if not sub.empty:
                 tong_chi_phi += float(sub.median()) * float(so_kg)
                 tong_kg += float(so_kg)
@@ -966,16 +984,7 @@ def xuat_day_du_bang(
     b1.to_csv(p1, index=False, encoding="utf-8")
     duong_dan["b1"] = str(p1)
 
-    cot_b2 = (
-        ["nhom_thu_nhap", "year"]
-        if "year" in bang_ghep.columns
-        else ["nhom_thu_nhap"]
-    )
-    b2 = bo_pt.tong_hop(
-        bang_ghep.dropna(subset=["nhom_thu_nhap"]), theo=cot_b2
-    )
-    p2 = thu_muc_bang / "b2_ganh_nang_theo_nhom_thu_nhap.csv"
-    b2.to_csv(p2, index=False, encoding="utf-8")
+    p2 = bo_pt.xuat_bang_nhom_thu_nhap(bang_ghep, Path(thu_muc_ket_qua))
     duong_dan["b2"] = str(p2)
 
     cot_b3 = [

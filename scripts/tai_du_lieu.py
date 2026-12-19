@@ -2,12 +2,14 @@ import sys
 import logging
 from pathlib import Path
 
-# Them thu muc goc du an vao Python path
+# Them thu muc src vao Python path
 THU_MUC_GOC = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(THU_MUC_GOC))
+THU_MUC_SRC = THU_MUC_GOC / "src"
+if str(THU_MUC_SRC) not in sys.path:
+    sys.path.insert(0, str(THU_MUC_SRC))
 
-from src.gia_luong_thuc.cau_hinh import CauHinhDuAn
-from src.gia_luong_thuc.nap import NapApiWorldBank, NapCsvWfp
+from gia_luong_thuc.cau_hinh import CauHinhDuAn
+from gia_luong_thuc.nap import NapApiWorldBank, NapCsvWfp
 
 THU_MUC_RAW = THU_MUC_GOC / "data" / "raw"
 
