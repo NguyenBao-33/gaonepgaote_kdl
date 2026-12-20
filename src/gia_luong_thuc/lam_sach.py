@@ -1,7 +1,6 @@
 from __future__ import annotations
 import logging
 from pathlib import Path
-from typing import Any
 import pandas as pd
 import numpy as np
 import re
@@ -19,12 +18,11 @@ class BoLamSachGiaLuongThuc:
     """Dua bang gia WFP tho ve bang sach co gia USD/kg, theo quy tac trong cau hinh."""
 
     def __init__(self, cau_hinh: CauHinhDuAn) -> None:
-        """Nhan cau hinh du an (quan he chua) va dung no o moi buoc.
-
-        Tham so:
-            cau_hinh: doi tuong CauHinhDuAn chua khoi 'lam_sach'.
-        """
+        """Nhan cau hinh du an (quan he chua) va dung no o moi buoc."""
         self._cau_hinh = cau_hinh
+        self._cache_thong_ke: (
+            tuple[int, tuple[int, int], int, tuple[int, int], dict[str, int]] | None
+        ) = None
 
     def __repr__(self) -> str:
         """Mo ta ngan gon bo lam sach cung khoa nghiep vu dang dung."""
@@ -72,38 +70,30 @@ class BoLamSachGiaLuongThuc:
         return so_luong * float(quy_doi[0]), str(quy_doi[1])
 
     def lam_sach(self, df: pd.DataFrame) -> pd.DataFrame:
-        """Lam sach bang gia WFP tho, khong sua bang dau vao.
-
-        Tham so:
-            df: bang du lieu tho (cot theo luoc do WFP).
-
-        Tra ve:
-            Bang sach, them cot year, he so kg va gia USD/kg.
-
-        Ngoai le:
-            LoiDuLieuError: khi bang rong, mot cot bat buoc toan thieu, hoac khong con dong.
-            ThieuCotError: khi thieu cot bat buoc.
-        """
-        return self._chay(df)[0]
+        """Lam sach bang gia WFP tho, khong sua bang dau vao."""
+        bang_sach, so_lieu = self._chay(df)
+        self._cache_thong_ke = (
+            id(df),
+            df.shape,
+            id(bang_sach),
+            bang_sach.shape,
+            dict(so_lieu),
+        )
+        return bang_sach
 
     def thong_ke(self, truoc: pd.DataFrame, sau: pd.DataFrame) -> dict[str, int]:
-        """Dem so o/dong da xu ly bang cach tinh lai tu bang truoc khi lam sach.
-
-        Tham so:
-            truoc: bang tho truoc khi lam sach.
-            sau: bang sau khi lam sach; chi dung de doi chieu so dong va ghi canh bao.
-
-        Tra ve:
-            Tu dien bon khoa so nguyen: gia_tri_thieu, ban_ghi_trung, kieu_sai,
-            danh_muc_chuan_hoa.
-
-        Ngoai le:
-            LoiDuLieuError, ThieuCotError: nhu lam_sach.
-        """
+        """Dem so o/dong da xu ly, tai su dung ket qua neu vua chay lam_sach."""
+        if self._cache_thong_ke is not None:
+            id_t, sh_t, id_s, sh_s, so_lieu_luu = self._cache_thong_ke
+            if (id(truoc), truoc.shape, id(sau), sau.shape) == (id_t, sh_t, id_s, sh_s):
+                return dict(so_lieu_luu)
         bang_tinh_lai, so_lieu = self._chay(truoc)
         if len(bang_tinh_lai) != len(sau):
-            nhat_ky.warning("Bang 'sau' co %d dong, tinh lai duoc %d dong",
-                            len(sau), len(bang_tinh_lai))
+            nhat_ky.warning(
+                "Bang 'sau' co %d dong, tinh lai duoc %d dong",
+                len(sau),
+                len(bang_tinh_lai),
+            )
         return so_lieu
 
     def _chay(self, df: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, int]]:
