@@ -493,3 +493,37 @@ class NapApiWorldBank(BoNapDuLieu):
     # Phuong thuc nap bat buoc cua class cha
     def nap(self) -> pd.DataFrame:
         return self.nap_gni()
+
+def _doc_mot_csv(tep: Path) -> pd.DataFrame:
+    """Đọc một tệp CSV và tự động bỏ dòng thẻ HXL bắt đầu bằng '#' nếu có."""
+    try:
+        with tep.open("r", encoding="utf-8-sig") as f:
+            _ = f.readline()
+            dong_hai = f.readline().lstrip()
+        bo_dong = [1] if dong_hai.startswith("#") else None
+        df = pd.read_csv(tep, skiprows=bo_dong, low_memory=False)
+    except (
+        OSError,
+        pd.errors.ParserError,
+        pd.errors.EmptyDataError,
+        UnicodeDecodeError,
+    ) as exc:
+        raise LoiDuLieuError(f"Khong the doc tep {tep}: {exc}") from exc
+
+    if df.empty:
+        raise LoiDuLieuError(f"Tep khong co du lieu: {tep}")
+    return df
+
+
+def nap_du_lieu(duong_dan: str | Path) -> pd.DataFrame:
+    """Nạp dữ liệu từ một tệp CSV hoặc toàn bộ các tệp CSV trong một thư mục."""
+    duong = Path(duong_dan)
+    if not duong.exists():
+        raise LoiDuLieuError(f"Khong tim thay duong dan: {duong}")
+    if duong.is_file():
+        return _doc_mot_csv(duong)
+
+    cac_tep = sorted(duong.glob("*.csv"))
+    if not cac_tep:
+        raise LoiDuLieuError(f"Khong co tep CSV trong thu muc: {duong}")
+    return pd.concat((_doc_mot_csv(tep) for tep in cac_tep), ignore_index=True)

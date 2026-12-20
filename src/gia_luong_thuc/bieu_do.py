@@ -388,3 +388,9 @@ class BoVeBieuDo:
             ),
         ]
         return danh_sach_tep
+
+def ve_bieu_do(df: pd.DataFrame, thu_muc_ra: str | Path) -> list[Path]:
+    """Xuất đồng loạt 4 biểu đồ PNG vào thu_muc_ra và trả về danh sách Path."""
+    thu_muc = Path(thu_muc_ra)
+    thu_muc.mkdir(parents=True, exist_ok=True)
+    return BoVeBieuDo(None).ve_bieu_do(df, thu_muc)
