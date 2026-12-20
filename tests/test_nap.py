@@ -6,9 +6,9 @@ from unittest.mock import Mock, patch
 
 import pandas as pd
 
-from src.gia_luong_thuc.cau_hinh import CauHinhDuAn
-from src.gia_luong_thuc.lop_co_so import LoiDuLieuError
-from src.gia_luong_thuc.nap import NapApiWorldBank, NapCsvWfp
+from gia_luong_thuc.cau_hinh import CauHinhDuAn
+from gia_luong_thuc.lop_co_so import LoiDuLieuError
+from gia_luong_thuc.nap import NapApiWorldBank, NapCsvWfp
 
 
 DUONG_DAN_MAU = Path(__file__).resolve().parent / "data" / "wb_gdp_sample.json"
@@ -18,11 +18,12 @@ class TestNapDuLieu(unittest.TestCase):
     def setUp(self):
         self.thu_muc_tam = tempfile.TemporaryDirectory()
         self.thu_muc_raw = Path(self.thu_muc_tam.name)
+        thu_muc_raw_mac_dinh = (self.thu_muc_raw / "raw").as_posix()
         tep_cau_hinh = self.thu_muc_raw / "cau_hinh.yaml"
         tep_cau_hinh.write_text(
-            """
+            f"""
 du_lieu:
-  thu_muc_raw: "data/raw"
+  thu_muc_raw: "{thu_muc_raw_mac_dinh}"
   cac_nam:
     - 2023
     - 2024
@@ -44,17 +45,19 @@ global_wtf_food_prices:
     def tearDown(self):
         self.thu_muc_tam.cleanup()
 
-    def dat_thu_muc_raw(self, thu_muc):
+    def dat_thu_muc_raw(self, thu_muc: Path) -> Path:
         thu_muc.mkdir(parents=True, exist_ok=True)
         self.cau_hinh.du_lieu["du_lieu"]["thu_muc_raw"] = str(thu_muc)
+        thu_muc_wb = thu_muc / "API_WORLD_BANK"
+        thu_muc_wb.mkdir(parents=True, exist_ok=True)
+        return thu_muc_wb
 
     def test_du_lieu_mau_nho_hon_100kb(self):
         self.assertLess(DUONG_DAN_MAU.stat().st_size, 100 * 1024)
 
     def test_doc_cache_doc_du_lieu_hop_le(self):
-        thu_muc_raw = self.thu_muc_raw / "raw"
-        self.dat_thu_muc_raw(thu_muc_raw)
-        (thu_muc_raw / "wb_gdp.json").write_text(
+        thu_muc_wb = self.dat_thu_muc_raw(self.thu_muc_raw / "raw")
+        (thu_muc_wb / "wb_gdp.json").write_text(
             json.dumps(self.du_lieu_mau, ensure_ascii=False),
             encoding="utf-8",
         )
@@ -64,14 +67,14 @@ global_wtf_food_prices:
         self.assertEqual(nap._doc_cache("wb_gdp.json"), self.du_lieu_mau)
 
     def test_doc_cache_tra_ve_none_neu_tep_chua_ton_tai(self):
+        self.dat_thu_muc_raw(self.thu_muc_raw / "raw")
         nap = NapApiWorldBank(self.cau_hinh)
 
         self.assertIsNone(nap._doc_cache("wb_gdp.json"))
 
     def test_doc_cache_tu_choi_ban_ghi_khong_hop_le(self):
-        thu_muc_raw = self.thu_muc_raw / "raw"
-        self.dat_thu_muc_raw(thu_muc_raw)
-        (thu_muc_raw / "wb_gdp.json").write_text(
+        thu_muc_wb = self.dat_thu_muc_raw(self.thu_muc_raw / "raw")
+        (thu_muc_wb / "wb_gdp.json").write_text(
             json.dumps([{"date": "2024"}, "khong-hop-le"]),
             encoding="utf-8",
         )
@@ -81,9 +84,8 @@ global_wtf_food_prices:
             nap._doc_cache("wb_gdp.json")
 
     def test_nap_gdp_dung_cache_khong_goi_api(self):
-        thu_muc_raw = self.thu_muc_raw / "raw"
-        self.dat_thu_muc_raw(thu_muc_raw)
-        (thu_muc_raw / "wb_gdp.json").write_text(
+        thu_muc_wb = self.dat_thu_muc_raw(self.thu_muc_raw / "raw")
+        (thu_muc_wb / "wb_gdp.json").write_text(
             json.dumps(self.du_lieu_mau, ensure_ascii=False),
             encoding="utf-8",
         )
@@ -98,13 +100,12 @@ global_wtf_food_prices:
         self.assertIn("countryiso3code", bang.columns)
 
     def test_luu_cache_tao_tep(self):
-        thu_muc_raw = self.thu_muc_raw / "raw"
-        self.dat_thu_muc_raw(thu_muc_raw)
+        thu_muc_wb = self.dat_thu_muc_raw(self.thu_muc_raw / "raw")
         nap = NapApiWorldBank(self.cau_hinh)
 
         nap._luu_cache(self.du_lieu_mau, "wb_gdp.json")
 
-        tep_cache = thu_muc_raw / "wb_gdp.json"
+        tep_cache = thu_muc_wb / "wb_gdp.json"
         self.assertTrue(tep_cache.is_file())
         self.assertEqual(
             json.loads(tep_cache.read_text(encoding="utf-8")),
@@ -112,9 +113,8 @@ global_wtf_food_prices:
         )
 
     def test_luu_cache_khong_ghi_de(self):
-        thu_muc_raw = self.thu_muc_raw / "raw"
-        self.dat_thu_muc_raw(thu_muc_raw)
-        tep_cache = thu_muc_raw / "wb_gdp.json"
+        thu_muc_wb = self.dat_thu_muc_raw(self.thu_muc_raw / "raw")
+        tep_cache = thu_muc_wb / "wb_gdp.json"
         tep_cache.write_text("[]", encoding="utf-8")
         nap = NapApiWorldBank(self.cau_hinh)
 
@@ -160,7 +160,7 @@ global_wtf_food_prices:
         ]
 
         with patch(
-            "src.gia_luong_thuc.nap.requests.get",
+            "gia_luong_thuc.nap.requests.get",
             side_effect=[phan_hoi_trang_1, phan_hoi_trang_2],
         ) as goi:
             ket_qua = nap._goi_api("https://example.test/gdp")
