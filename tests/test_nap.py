@@ -31,7 +31,7 @@ world_bank:
   url_gdp: "https://example.test/gdp"
   url_gni: "https://example.test/gni"
   url_quoc_gia: "https://example.test/countries"
-global_wtf_food_prices:
+global_wfp_food_prices:
   url: "https://example.test/wfp"
   dataset: "global-wfp-food-prices"
 """,

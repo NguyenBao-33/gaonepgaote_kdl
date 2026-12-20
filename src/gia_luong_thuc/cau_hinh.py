@@ -55,8 +55,8 @@ class CauHinhDuAn:
         return self.du_lieu["world_bank"]["url_gdp"]
     @property
     def url_wfp_food_price(self):
-        return self.du_lieu["global_wtf_food_prices"]["url"]
+        return self.du_lieu["global_wfp_food_prices"]["url"]
 
     @property
     def name_of_dataset(self):
-        return self.du_lieu["global_wtf_food_prices"]["dataset"]
+        return self.du_lieu["global_wfp_food_prices"]["dataset"]

@@ -15,7 +15,7 @@ world_bank:
   url_gni: "https://api.worldbank.org/v2/country/all/indicator/NY.GNP.PCAP.CD"
   url_quoc_gia: "https://api.worldbank.org/v2/country"
 
-global_wtf_food_prices:
+global_wfp_food_prices:
   url: "https://data.humdata.org/api/3/action/package_show"
   dataset: "global-wfp-food-prices"
 
