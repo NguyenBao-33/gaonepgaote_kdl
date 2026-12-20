@@ -46,18 +46,18 @@ else
     exit 1
 fi
 
-# Chay chuong trinh tai du lieu
-echo "[bat dau] Dang nap du lieu..."
+# Chay toan bo chuong trinh phan tich
+echo "[bat dau] Dang chay toan bo quy trinh..."
 export PYTHONPATH="src"
 
-python scripts/tai_du_lieu.py
+python chay.py --giai-doan tat-ca
 MA_KET_QUA=$?
 
 # Thong bao ket qua
 if [ $MA_KET_QUA -eq 0 ]; then
-    echo "[xong] Nap du lieu thanh cong!"
+    echo "[xong] Hoan tat toan bo quy trinh!"
     exit 0
 else
-    echo "[loi] Qua trinh nap du lieu that bai!"
+    echo "[loi] Qua trinh chay that bai!"
     exit $MA_KET_QUA
 fi
