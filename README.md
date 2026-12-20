@@ -24,8 +24,6 @@ Chỉ số gánh nặng: `ngay_thu_nhap_100kg = (giá USD/kg × 100) ÷ (GNI bì
 | WFP Global Food Prices (HDX) | Giá lương thực theo chợ, mặt hàng, tháng; 8 tệp CSV theo năm 2018–2025 (khoảng 3,27 triệu dòng, 413 MB) | Tập dữ liệu `global-wfp-food-prices` tại <https://data.humdata.org/dataset/global-wfp-food-prices> | `data/raw/WFP_CSV/wfp_food_prices_<năm>.csv` |
 | World Bank API | GNI bình quân đầu người (`NY.GNP.PCAP.CD`), GDP bình quân đầu người (`NY.GDP.PCAP.CD`), danh mục quốc gia và nhóm thu nhập | `https://api.worldbank.org/v2/...` (địa chỉ khai báo trong `cau_hinh.yaml`) | `data/raw/API_WORLD_BANK/wb_gni.json`, `wb_gdp.json`, `wb_country.json` |
 
-Dữ liệu thô không đưa lên Git. Chương trình dùng lại tệp đã có trong `data/raw/` và chỉ tải tệp còn thiếu (WFP từ HDX, World Bank từ API rồi lưu thành tệp JSON). Tải tay tám tệp CSV WFP, đặt đúng tên như bảng trên, cũng được.
-
 ## Cách chạy
 
 Yêu cầu: Python 3.12 trở lên, Git, còn trống khoảng 2 GB đĩa.
