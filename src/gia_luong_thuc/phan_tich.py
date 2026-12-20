@@ -885,12 +885,15 @@ def phan_tich_mua_vu_va_do_tre_thang(
         bang_ghep, ["date", "year", "gia_usd_kg", "nhom_thu_nhap"], "bang_ghep"
     )
     cu_soc = _lay_cau_hinh(cau_hinh, "giai_doan_cu_soc")
-    bang = bang_ghep.copy()
-    bang["date"] = pd.to_datetime(bang["date"], errors="coerce")
-    bang["_nam"] = pd.to_numeric(bang["year"], errors="coerce")
-    bang["gia_usd_kg"] = pd.to_numeric(bang["gia_usd_kg"], errors="coerce")
-    bang = bang.dropna(subset=["date", "gia_usd_kg"])
-    bang = bang[bang["gia_usd_kg"] > 0].copy()
+    bang = pd.DataFrame(
+        {
+            "date": pd.to_datetime(bang_ghep["date"], errors="coerce"),
+            "_nam": pd.to_numeric(bang_ghep["year"], errors="coerce"),
+            "gia_usd_kg": pd.to_numeric(bang_ghep["gia_usd_kg"], errors="coerce"),
+            "nhom_thu_nhap": bang_ghep["nhom_thu_nhap"],
+        }
+    )
+    bang = bang.loc[bang["date"].notna() & (bang["gia_usd_kg"] > 0)].copy()
 
     if bang.empty:
         return pd.DataFrame(), pd.DataFrame(), pd.DataFrame()
@@ -971,11 +974,17 @@ def xuat_day_du_bang(
 
     cot_hang = "mat_hang" if "mat_hang" in bang_ghep.columns else "nhom_hang"
     if "date" in bang_ghep.columns:
-        bang_tam = bang_ghep.copy()
-        ngay = pd.to_datetime(bang_tam["date"], errors="coerce")
+        ngay = pd.to_datetime(bang_ghep["date"], errors="coerce")
         if ngay.notna().any():
+            cot_b1 = [
+                c
+                for c in [cot_hang, "gia_usd_kg", "ngay_thu_nhap_100kg"]
+                if c in bang_ghep.columns
+            ]
+            bang_tam = bang_ghep[cot_b1].copy()
             bang_tam["year_quarter"] = ngay.dt.to_period("Q").astype(str)
             b1 = bo_pt.tong_hop(bang_tam, theo=["year_quarter", cot_hang])
+            del bang_tam
         else:
             b1 = bo_pt.tong_hop(bang_ghep, theo=["year", cot_hang])
     else:

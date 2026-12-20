@@ -113,21 +113,14 @@ class BoVeBieuDo:
     ) -> Path:
         """H2: Biểu đồ thanh ngang so sánh số ngày thu nhập cho 100 kg theo nhóm."""
         bang_ghep = self._tach_bang_du_lieu(du_lieu, "h2_ganh_nang_theo_nhom")
-        bang_hop_le = bang_ghep.dropna(subset=["nhom_thu_nhap", "ngay_thu_nhap_100kg"])
-
-        danh_sach_nhom = sorted(bang_hop_le["nhom_thu_nhap"].unique())
-        ket_qua_nhom = []
-        for ten_nhom in danh_sach_nhom:
-            if isinstance(du_lieu, BoPhanTichChiTra):
-                bang_con = du_lieu[ten_nhom]
-            else:
-                bang_con = bang_hop_le[bang_hop_le["nhom_thu_nhap"] == ten_nhom]
-            gia_tri_trung_vi = float(bang_con["ngay_thu_nhap_100kg"].median())
-            ket_qua_nhom.append((ten_nhom, gia_tri_trung_vi))
-
-        bang_nhom = pd.DataFrame(
-            ket_qua_nhom, columns=["nhom_thu_nhap", "ngay_thu_nhap_trung_vi"]
-        ).sort_values("ngay_thu_nhap_trung_vi", ascending=True)
+        bang_hop_le = bang_ghep[["nhom_thu_nhap", "ngay_thu_nhap_100kg"]].dropna()
+        bang_nhom = (
+            bang_hop_le.groupby("nhom_thu_nhap")["ngay_thu_nhap_100kg"]
+            .median()
+            .rename("ngay_thu_nhap_trung_vi")
+            .reset_index()
+            .sort_values("ngay_thu_nhap_trung_vi", ascending=True)
+        )
 
         danh_sach_mau = []
         for ten_nhom in bang_nhom["nhom_thu_nhap"]:
@@ -368,22 +361,22 @@ class BoVeBieuDo:
         thu_muc_hinh: Path,
     ) -> list[Path]:
         """Xuất đồng loạt 4 biểu đồ PNG vào ket_qua/hinh/."""
-        self._tach_bang_du_lieu(du_lieu, "ve_bieu_do")
+        bang_ghep = self._tach_bang_du_lieu(du_lieu, "ve_bieu_do")
         danh_sach_tep = [
             self.ve_h1_xu_huong_gia(
-                du_lieu,
+                bang_ghep,
                 thu_muc_hinh / "h1_xu_huong_gia_luong_thuc_2018_2025.png",
             ),
             self.ve_h2_ganh_nang_theo_nhom(
-                du_lieu,
+                bang_ghep,
                 thu_muc_hinh / "h2_ganh_nang_ngay_thu_nhap_theo_nhom.png",
             ),
             self.ve_h3_bien_dong_quoc_gia(
-                du_lieu,
+                bang_ghep,
                 thu_muc_hinh / "h3_bien_dong_ganh_nang_theo_quoc_gia.png",
             ),
             self.ve_h4_tuong_quan_gni(
-                du_lieu,
+                bang_ghep,
                 thu_muc_hinh / "h4_tuong_quan_gni_va_ganh_nang.png",
             ),
         ]
