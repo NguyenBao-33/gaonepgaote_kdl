@@ -49,8 +49,8 @@ COT_WFP_CAN_DUNG = [
     "year",
 ]
 
-# Cập nhật đúng tên nhóm và danh sách thành viên trước khi nộp bài
-TEN_NHOM_MAC_DINH = "Gạo Nếp Gạo Tẻ"
+# Cập nhật tên nhóm và danh sách thành viên
+TEN_NHOM_MAC_DINH = "36"
 THANH_VIEN_MAC_DINH: list[str] = [
     "Nguyễn Nguyên Bảo - 24280050",
     "Kiều Tuấn Đạt - 24280009",
