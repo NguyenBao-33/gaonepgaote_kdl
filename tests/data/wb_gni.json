@@ -1,0 +1,8 @@
+[
+  {"countryiso3code": "VNM", "date": "2020", "value": 3000},
+  {"countryiso3code": "VNM", "date": "2023", "value": 4000},
+  {"countryiso3code": "VNM", "date": "2010", "value": 1500},
+  {"countryiso3code": "YEM", "date": "2020", "value": null},
+  {"countryiso3code": "WLD", "date": "2020", "value": 11000},
+  {"countryiso3code": "", "date": "2020", "value": 1}
+]
